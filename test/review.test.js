@@ -13,8 +13,8 @@ const CLASSES = 169;
 const received = (tracker, message) => tracker.apply(message, { direction: 'received', at: 1000 });
 const move = (id, type, cash, extra = {}) => ({ name: 'game_move_finished', id, type, cash, ...extra });
 
-/** Heads-up: Hero is the small blind and raises to 2.5 bb, Anna folds the big blind. */
-function playHand(tracker, { finish = true, dealtIn = true } = {}) {
+/** Heads-up: Hero is the small blind and raises (to 2.5 bb unless told otherwise), Anna folds the big blind. */
+function playHand(tracker, { finish = true, dealtIn = true, raiseTo = 2500 } = {}) {
   received(tracker, { client: { id: HERO, user: {} } });
   received(tracker, {
     name: 'game_started',
@@ -26,22 +26,23 @@ function playHand(tracker, { finish = true, dealtIn = true } = {}) {
   });
   received(tracker, move(HERO, 8, 99500, { add_coins: 500, total_coins: 500, blind: 1 }));
   received(tracker, move(ANNA, 8, 99000, { add_coins: 1000, total_coins: 1000, blind: 1 }));
-  received(tracker, move(HERO, 8, 97500, { add_coins: 2000, total_coins: 2500 }));
+  received(tracker, move(HERO, 8, 100000 - raiseTo, { add_coins: raiseTo - 500, total_coins: raiseTo }));
   if (!finish) return;
   received(tracker, move(ANNA, 1, 99000));
   received(tracker, { name: 'game_end', all_folded: 1, wins: [{ each_value: 3500, winners: [{ id: HERO, cash: 101000 }] }] });
 }
 
-/** Heads-up: Hero raises to 2.5 bb, Anna calls. On the flop Anna checks, Hero bets 1.65 bb and Anna folds. */
-function playFlopHand(tracker) {
-  playHand(tracker, { finish: false });
-  received(tracker, move(ANNA, 4, 97500, { add_coins: 1500, total_coins: 2500 }));
-  received(tracker, { name: 'game_round_finished', round: 1, pot_info: [{ id: 0, cash: 5000 }] });
+/** Heads-up: Hero raises, Anna calls. On the flop Anna checks, Hero bets 1.65 bb and Anna folds. */
+function playFlopHand(tracker, { raiseTo = 2500 } = {}) {
+  const behind = 100000 - raiseTo;
+  playHand(tracker, { finish: false, raiseTo });
+  received(tracker, move(ANNA, 4, behind, { add_coins: raiseTo - 1000, total_coins: raiseTo }));
+  received(tracker, { name: 'game_round_finished', round: 1, pot_info: [{ id: 0, cash: raiseTo * 2 }] });
   received(tracker, { name: 'game_round_started', round: 2, table_cards: [10, 20, 30] });
-  received(tracker, move(ANNA, 2, 97500));
-  received(tracker, move(HERO, 8, 95850, { add_coins: 1650, total_coins: 1650 }));
-  received(tracker, move(ANNA, 1, 97500));
-  received(tracker, { name: 'game_end', all_folded: 1, wins: [{ each_value: 6650, winners: [{ id: HERO, cash: 102500 }] }] });
+  received(tracker, move(ANNA, 2, behind));
+  received(tracker, move(HERO, 8, behind - 1650, { add_coins: 1650, total_coins: 1650 }));
+  received(tracker, move(ANNA, 1, behind));
+  received(tracker, { name: 'game_end', all_folded: 1, wins: [{ each_value: raiseTo * 2 + 1650, winners: [{ id: HERO, cash: 100000 + raiseTo }] }] });
 }
 
 const perClass = (values) => values.flatMap((value) => new Array(CLASSES).fill(value));
@@ -431,6 +432,37 @@ test('stopping gives up on the hands that waited, and a check that ends with no 
   assert.equal(reviewer.hasQueuedFlops(tracker.getHands()), false);
   // The preflop part of the review stays.
   assert.equal(reviewer.get(hand).decisions.length, 1);
+});
+
+test('a flop whose pot is under the limit is held back until it is asked for', async () => {
+  const tracker = createPokerTracker();
+  playFlopHand(tracker);
+  const [hand] = tracker.getHands();
+  const client = fakeClient();
+  const reviewer = createHandReviewer(client);
+  // The pot at the flop is 5 bb.
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true, minFlopPot: 6 });
+
+  assert.equal(reviewer.get(hand).postflop.status, 'held');
+  assert.equal(reviewer.countHeldFlops(tracker.getHands()), 1);
+  assert.equal(reviewer.hasQueuedFlops(tracker.getHands()), false);
+  assert.equal(await reviewer.reviewFlops(tracker.getHands(), { wait: noWait }), 0);
+
+  assert.deepEqual(reviewer.releaseHeldFlops(tracker.getHands()), [hand]);
+  assert.equal(reviewer.countHeldFlops(tracker.getHands()), 0);
+  assert.equal(await reviewer.reviewFlops(tracker.getHands(), { wait: noWait }), 1);
+  assert.equal(reviewer.get(hand).postflop.status, 'reviewed');
+});
+
+test('a flop at the limit is queued, and the biggest pot is sent to GTOpen first', async () => {
+  const tracker = createPokerTracker();
+  playFlopHand(tracker);
+  playFlopHand(tracker, { raiseTo: 4000 });
+  const client = fakeClient();
+  const reviewer = createHandReviewer(client);
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true, minFlopPot: 5 });
+  await reviewer.reviewFlops(tracker.getHands(), { wait: noWait });
+  assert.deepEqual(client.flopJobs().map((job) => job.spot.starting_pot), [8, 5]);
 });
 
 const gameAt = (stack, positions = ['SB', 'BB']) => ({ state: 'stopped', iteration: 400, config: { ...SOLVED_GAME.config, positions, stack } });

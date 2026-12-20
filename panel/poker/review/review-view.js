@@ -154,6 +154,9 @@ function notesOf(review) {
 function flopNotesOf(postflop) {
   if (!postflop) return [];
   if (postflop.status === 'queued') return ['After the flop: waiting for GTOpen to solve this flop.'];
+  if (postflop.status === 'held') {
+    return [`After the flop: not solved, the pot of ${formatBb(postflop.job.spot.starting_pot)} is under your limit.`];
+  }
   if (postflop.status === 'reviewed') {
     return [
       ...(postflop.stoppedBecause ? [`Not checked further: ${postflop.stoppedBecause}.`] : []),

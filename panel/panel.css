@@ -920,6 +920,16 @@ th[aria-sort='descending'] .sort::after {
   list-style: none;
 }
 
+.pot-limit {
+  width: 52px;
+  height: 22px;
+  margin: 0 4px;
+  padding: 0 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
 .gto-latest > .note {
   margin: 8px 0 0;
 }

@@ -121,6 +121,9 @@ does it:
   got ("solved to within 0.6% of the pot"). Costs smaller than that mean little. On an M1 Max without a
   graphics card, a short-stacked pot took 12 seconds and a deep single-raised pot about 3 seconds a round,
   so up to 5 minutes.
+- The biggest pots are solved first, since a mistake costs most there. **Pots from … bb** sets a limit:
+  a flop whose pot is smaller is not solved by itself, and **Solve the other flops** solves those when you
+  ask, after the session for one.
 - **Stop flop solve** appears while a flop is being solved. It stops the solve, and the hands that waited
   for it stay checked before the flop only.
 - It is not read-only: GTOpen solves and keeps the answers in its `saves/hands` folder under the name
@@ -194,6 +197,10 @@ npm run dev
 
 serves the folder on port 5180. Open `http://localhost:5180/panel/panel.html` to work on the panel UI in a
 normal tab: outside the extension it uses `dev/mock-transport.js`, which replays sample traffic.
+
+To work on the review without GTOpen running, run `await import('/dev/fake-gtopen.js')` in that tab's
+console. It answers the review's calls with a small made-up game, and `fakeGtopen.importHands(
+fakeGtopen.hand(1, { seesFlop: true }))` puts a hand in the Poker view.
 
 ## Limits
 
