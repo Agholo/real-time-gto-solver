@@ -26,8 +26,7 @@ export function toHandHistory(hands, isHero) {
   const blocks = [];
   const skipped = new Map();
   for (const hand of hands) {
-    // for real time review
-    // if (!hand.finished) continue;
+    if (!hand.finished) continue;
     const reason = unexportableReason(hand, isHero);
     if (reason) skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
     else blocks.push(writeHand(hand, isHero));

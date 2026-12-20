@@ -81,9 +81,7 @@ export function createHandReviewer(client) {
      */
     async reviewAll(hands, isHero, onProgress = () => {}) {
       // A hand the player only watched has no decision of theirs to check.
-      // next line is for non real time review
-      // const pending = hands.filter((hand) => hand.finished && hand.heroCards && !reviews.has(hand));
-      const pending = hands.filter((hand) => hand.heroCards && !reviews.has(hand));
+      const pending = hands.filter((hand) => hand.finished && hand.heroCards && !reviews.has(hand));
       if (pending.length === 0) return 0;
 
       const config = await loadGame();
@@ -98,6 +96,7 @@ export function createHandReviewer(client) {
 }
 
 async function reviewHand(hand, isHero, config, io) {
+  console.log("hand", hand)
   const { text, exported, skipped } = toHandHistory([hand], isHero);
   if (exported === 0) return { status: 'skipped', reason: skipped[0]?.reason ?? 'the hand is not finished' };
 
@@ -157,8 +156,7 @@ function describeCut(cut) {
  * @returns {object | null}
  */
 export function handAwaitingReview(hands, reviewOf) {
-  // const latest = [hands.at(-1), hands.at(-2)].find((hand) => hand?.finished);
-  const latest = [hands.at(-1), hands.at(-2)];
+  const latest = [hands.at(-1), hands.at(-2)].find((hand) => hand?.finished);
   const isAwaiting = Boolean(latest?.heroCards) && !reviewOf(latest);
   return isAwaiting ? latest : null;
 }

@@ -8,13 +8,13 @@ const RANKS_PER_SUIT = RANKS.length;
 const RANK_CODES = '23456789TJQKA';
 
 // The captured traffic confirms the rank and suit arithmetic (pairs and flushes
-// line up) but never names the suits, so this order is an assumption. If the
-// suits look swapped against the game table, reorder this one list.
+// line up) but never names the suits. This order comes from comparing hands
+// with the game table, one suit at a time.
 const SUITS = [
+  { symbol: '♠', code: 's', name: 'spades', isRed: false },
   { symbol: '♣', code: 'c', name: 'clubs', isRed: false },
   { symbol: '♦', code: 'd', name: 'diamonds', isRed: true },
   { symbol: '♥', code: 'h', name: 'hearts', isRed: true },
-  { symbol: '♠', code: 's', name: 'spades', isRed: false },
 ];
 
 // Indexes 0-6 are confirmed by captured hands; the rest follow the standard ranking.

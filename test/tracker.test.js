@@ -191,6 +191,14 @@ test('results by situation: watching, in progress, folded before paying, unknown
   assert.deepEqual(tracker.resultOf(tracker.getHands()[1]), { status: 'even', net: 0 });
 });
 
+test('a hand that comes with an empty card list is one the player only watches', () => {
+  const tracker = createPokerTracker();
+  startHand(tracker, { my_cards: [] });
+  const [hand] = tracker.getHands();
+  assert.equal(hand.heroCards, null);
+  assert.equal(tracker.resultOf(hand).status, 'watching');
+});
+
 test('events for a hand already running when capture began add no hand but still update stacks', () => {
   const tracker = createPokerTracker();
   received(tracker, move(ANNA, 2, 49000));
@@ -284,11 +292,11 @@ test('clear drops the hands but keeps who the player is', () => {
 });
 
 test('cards read as rank = index % 13 and suit = index / 13', () => {
-  assert.equal(describeCard(0).label, '2♣');
-  assert.equal(describeCard(12).label, 'A♣');
-  assert.equal(describeCard(21).label, '10♦');
-  assert.deepEqual(describeCard(51), { label: 'A♠', name: 'Ace of spades', isRed: false });
-  assert.equal(describeCard(26).isRed, true);
+  assert.equal(describeCard(0).label, '2♠');
+  assert.equal(describeCard(12).label, 'A♠');
+  assert.equal(describeCard(21).label, '10♣');
+  assert.equal(describeCard(26).label, '2♦');
+  assert.deepEqual(describeCard(51), { label: 'A♥', name: 'Ace of hearts', isRed: true });
   assert.equal(describeCard(52).label, '?');
   assert.equal(describeCard(-1).label, '?');
 });

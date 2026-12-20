@@ -167,7 +167,8 @@ export function createPokerView(container, tracker, reviewer) {
   }
 
   function rowFor(hand) {
-    // if (!hand.finished) return renderHand(hand);
+    // A hand still being played changes with every message, so only finished hands are kept.
+    if (!hand.finished) return renderHand(hand);
     let row = rowCache.get(hand);
     if (!row) {
       row = renderHand(hand);
@@ -238,7 +239,7 @@ export function createPokerView(container, tracker, reviewer) {
   }
 
   function renderOutcome(hand) {
-    // if (!hand.finished) return [];
+    if (!hand.finished) return [];
     const lines = hand.winners.map((winner) => {
       const handName = handTypeName(winner.handType);
       const reason = handName ? ` with ${handName.toLowerCase()}` : hand.allFolded ? ' after everyone else folded' : '';

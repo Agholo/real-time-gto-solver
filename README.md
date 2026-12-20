@@ -55,8 +55,9 @@ player's hand when a hand ends, folded hands included; the view does not read it
 
 Two things are inferred rather than confirmed, both in `panel/poker/cards.js`:
 
-- the suit order. The traffic proves which cards share a suit but never names the suits, so compare one hand
-  with the table and reorder `SUITS` if they are swapped.
+- the suit order. The traffic proves which cards share a suit but never names the suits, so the order
+  (spades, clubs, diamonds, hearts) was set by comparing hands with the game table. If a suit ever looks
+  wrong, reorder `SUITS`.
 - hand names above a full house, which follow the standard ranking.
 
 A hand that was already running when recording started is skipped.

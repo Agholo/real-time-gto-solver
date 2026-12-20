@@ -62,7 +62,7 @@ function playShowdownHand(tracker) {
 }
 
 test('cards are written as a rank character and a suit letter', () => {
-  assert.deepEqual([0, 8, 12, 21, 38, 51].map(cardCode), ['2c', 'Tc', 'Ac', 'Td', 'Ah', 'As']);
+  assert.deepEqual([0, 8, 12, 21, 38, 51].map(cardCode), ['2s', 'Ts', 'As', 'Tc', 'Ad', 'Ah']);
   assert.equal(cardCode(52), '??');
 });
 
@@ -80,22 +80,22 @@ test('writes a finished hand as PokerStars-style text', () => {
     'Player1: posts small blind 500',
     'Hero: posts big blind 1000',
     '*** HOLE CARDS ***',
-    'Dealt to Hero [As Kh]',
+    'Dealt to Hero [Ah Kd]',
     'Player3: raises 3000 to 3000',
     'Player1: folds',
     'Hero: calls 2000',
-    '*** FLOP *** [Qc 9d 6h]',
+    '*** FLOP *** [Qs 9c 6d]',
     'Hero: checks',
     'Player3: bets 5000',
     'Hero: calls 5000',
-    '*** TURN *** [Qc 9d 6h] [3s]',
+    '*** TURN *** [Qs 9c 6d] [3h]',
     'Hero: checks',
     'Player3: checks',
-    '*** RIVER *** [Qc 9d 6h 3s] [Ks]',
+    '*** RIVER *** [Qs 9c 6d 3h] [Kh]',
     'Hero: checks',
     'Player3: checks',
     '*** SHOW DOWN ***',
-    'Player3: shows [Ac Ad] (Pair)',
+    'Player3: shows [As Ac] (Pair)',
     'Player3 collected 16500 from pot',
     '*** SUMMARY ***',
   ]);
@@ -144,9 +144,9 @@ test('cards dealt after an all-in get their street markers without actions', () 
   assert.deepEqual(lines.slice(dealAt + 2, dealAt + 7), [
     'Hero: raises 49500 to 50000',
     'Player2: calls 49000 and is all-in',
-    '*** FLOP *** [Qc 9d 6h]',
-    '*** TURN *** [Qc 9d 6h] [3s]',
-    '*** RIVER *** [Qc 9d 6h 3s] [Ks]',
+    '*** FLOP *** [Qs 9c 6d]',
+    '*** TURN *** [Qs 9c 6d] [3h]',
+    '*** RIVER *** [Qs 9c 6d 3h] [Kh]',
   ]);
 });
 

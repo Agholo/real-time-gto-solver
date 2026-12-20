@@ -84,7 +84,8 @@ export function createPokerTracker() {
       startedAt: at,
       smallBlind: message.sb_value ?? null,
       playerIds: message.players ?? [],
-      heroCards: message.my_cards ?? null,
+      // An empty list is no hand: without cards the player is only watching.
+      heroCards: message.my_cards?.length ? message.my_cards : null,
       heroStackStart: message.cash ?? null,
       heroHandType: message.my_hand?.type ?? null,
       board: [],

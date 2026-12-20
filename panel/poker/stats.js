@@ -33,8 +33,7 @@ export function computePlayerStats(hands) {
   /** @type {Map<string, PlayerStats>} */
   const byUser = new Map();
   for (const hand of hands) {
-    // for real time calc
-    // if (!hand.finished) continue;
+    if (!hand.finished) continue;
     for (const playerId of hand.playerIds) addHand(statsFor(byUser, playerId), hand, playerId);
   }
   return [...byUser.values()];
