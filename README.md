@@ -70,6 +70,32 @@ Two things are inferred rather than confirmed, both in `panel/poker/cards.js`:
 
 A hand that was already running when recording started is skipped.
 
+### Players
+
+The Poker view has two tabs, **Table** and **Players**. Players shows one card per player, the one seen in
+most hands first and your own numbers last:
+
+- **A type beside the name**: maniac, calling station, rock, weak-tight, loose-aggressive, tight-aggressive,
+  loose-passive or tight-passive, from how many hands they play and how many of those they raise. A type
+  needs 15 hands and is marked an early read until 50.
+- **How to play against them**: a short note for the type.
+- **Habits**: what their other numbers show, each with its rate, its sample and what to do about it, such as
+  "Fold to c-bet 78% (7 of 9): folds the flop a lot, bet the flop after raising on almost any board". A
+  habit is listed only with enough chances behind it, and says when the sample is still thin.
+- **All numbers**: VPIP, PFR, 3-bet, fold to 3-bet, steal, fold to steal, c-bet, fold to c-bet, turn and
+  river barrel, check-raise, aggression after the flop, went to showdown, won at showdown and average bet
+  size, each as a rate and as "made of chances".
+- **Hands they showed**: the cards a player showed at showdown, how they played the hand and whether it won.
+
+Everything comes from actions made in the open at the table, counted over finished hands. The types and
+notes are rules of thumb for anybody with those numbers; they say nothing about the hand being played.
+Stats are noisy on few hands: the broad type is usable after 50 to 100, re-raise and steal numbers want a
+few hundred, and showdown numbers far more. Some games do not allow tools that track other players, so
+check the rules of the one you play.
+
+Not tracked: timing, how a player reacts to your own image, and bet size against the strength of the hand
+shown.
+
 ### Saved sessions
 
 The Poker view keeps what you played. A second after a hand ends, the session so far is saved in the
@@ -227,6 +253,7 @@ page ── CDP ──> background.js ── port ──> panel/
                                           detail.js      payload views
                                           protocols/     the views beside Frames, one per protocol
                                           poker/         hand tracker, stats, chart, hand history, export
+                                          poker/profile/ per-player stats, types and notes
                                           poker/review/  post-hand review against a local GTOpen
                                           poker/sessions/ sessions kept between openings of DevTools
                                           vendor/gtopen/ GTOpen's hand-check modules, unchanged

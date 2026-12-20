@@ -942,6 +942,63 @@ th[aria-sort='descending'] .sort::after {
   list-style: none;
 }
 
+.tabs {
+  display: inline-flex;
+  margin-bottom: 12px;
+}
+
+.tabs button {
+  height: 26px;
+  padding: 0 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.tabs button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.tabs button:last-child {
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+}
+
+.tabs button[aria-pressed='true'] {
+  background: var(--bg-selected);
+  font-weight: 600;
+}
+
+.player-type {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.player-card[data-confidence='none'] .player-type,
+.player-card[data-confidence='early'] .player-type {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.player-advice {
+  margin: 8px 0;
+}
+
+.player-numbers {
+  margin-top: 8px;
+}
+
+.player-numbers > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.player-numbers .players-table {
+  margin-top: 6px;
+  max-width: 420px;
+}
+
 .replay {
   margin-top: 8px;
 }

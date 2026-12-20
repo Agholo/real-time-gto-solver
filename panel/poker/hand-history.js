@@ -72,7 +72,7 @@ function writeHand(hand, isHero) {
  * reliable seat numbers when recording starts mid-session, but the order of
  * play does: the blinds post first, then everyone else decides in seat order.
  */
-function seatOrder(hand) {
+export function seatOrder(hand) {
   const { smallBlindId, bigBlindId } = blindPosters(hand);
   const blinds = [smallBlindId, bigBlindId].filter(Boolean);
   const preflop = hand.streets.find((street) => street.round === PREFLOP)?.actions ?? [];
@@ -87,7 +87,7 @@ function seatOrder(hand) {
 }
 
 /** The regular blinds: with two posts the first is the small blind, with one it is the big blind alone. */
-function blindPosters(hand) {
+export function blindPosters(hand) {
   const preflop = hand.streets.find((street) => street.round === PREFLOP)?.actions ?? [];
   const regular = preflop.filter((action) => action.kind === 'blind' && !action.isExtraBlind);
   if (regular.length >= 2) return { smallBlindId: regular[0].playerId, bigBlindId: regular[1].playerId };

@@ -10,6 +10,8 @@ import { toHandHistory } from './hand-history.js';
 import { createPlayersTable } from './players-table.js';
 import { createPractice } from './practice-view.js';
 import { practiceSpots } from './practice.js';
+import { renderPlayers } from './profile/players-view.js';
+import { computeProfiles } from './profile/profile-stats.js';
 import { renderReplay } from './replay-view.js';
 import { replaySteps, STREET_OF_ROUND } from './replay.js';
 import { decisionsOf } from './review/decision.js';
@@ -24,6 +26,7 @@ import { computePlayerStats } from './stats.js';
 const MAX_HANDS_SHOWN = 200;
 const STATUS_LABEL = { watching: 'Watching', playing: 'In progress', unknown: 'Result unknown' };
 const EMPTY_TEXT = 'No hands yet. A hand appears here once its first deal is captured.';
+const TABS = [['table', 'Table'], ['players', 'Players']];
 
 /**
  * @param {HTMLElement} container
@@ -36,6 +39,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
   let rowCache = new WeakMap();
   let cachedIdentity = tracker.getIdentityVersion();
   let exportNote = '';
+  let activeTab = 'table';
   // The leak whose hands the hand history is narrowed to, or null for every hand.
   let pickedLeakKey = null;
   // The preflop spot the chart of starting hands is drawn for; the one met most often until one is picked.
@@ -92,6 +96,10 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
       container.replaceChildren(el('p', { class: 'placeholder poker-empty', text: EMPTY_TEXT }));
       return;
     }
+    if (activeTab === 'players') {
+      container.replaceChildren(renderTabs(), ...renderPlayers({ profiles: computeProfiles(hands), nameOf, isHero: tracker.isHero }));
+      return;
+    }
     const summary = tracker.getSummary();
     const playerStats = computePlayerStats(hands);
     const leaks = findLeaks(hands, reviewer.get);
@@ -100,6 +108,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     const table = tableProfile(hands, tracker.isHero);
     const spotKey = spots.some((spot) => spot.key === pickedSpotKey) ? pickedSpotKey : (spots[0]?.key ?? null);
     container.replaceChildren(
+      renderTabs(),
       renderTiles(summary),
       renderReviewPanel({
         hands,
@@ -129,6 +138,18 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
       ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
       renderHandList(pickedLeak?.hands ?? hands, pickedLeak),
     );
+  }
+
+  function renderTabs() {
+    const buttons = TABS.map(([tab, label]) => {
+      const button = el('button', { type: 'button', text: label, 'aria-pressed': String(tab === activeTab) });
+      button.addEventListener('click', () => {
+        activeTab = tab;
+        render();
+      });
+      return button;
+    });
+    return el('div', { class: 'tabs', role: 'group', 'aria-label': 'Part of the Poker view' }, buttons);
   }
 
   function renderHandList(hands, pickedLeak) {
