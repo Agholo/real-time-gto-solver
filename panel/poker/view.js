@@ -46,6 +46,8 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
   let activeTab = 'table';
   // Whether the Players tab counts this session alone or every saved one with it.
   let isAllSessions = false;
+  // The folding sections opened in the Players tab, which a redraw must leave open.
+  const openPlayerSections = new Set();
   // The leak whose hands the hand history is narrowed to, or null for every hand.
   let pickedLeakKey = null;
   // The preflop spot the chart of starting hands is drawn for; the one met most often until one is picked.
@@ -150,7 +152,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
   function renderPlayersTab(hands) {
     const others = getOtherSessions();
     if (others.length === 0 || !isAllSessions) {
-      return [...renderScopeSwitch(others.length), ...renderPlayers({ profiles: computeProfiles(hands), nameOf, isHero: tracker.isHero })];
+      return [...renderScopeSwitch(others.length), ...renderPlayers({ profiles: computeProfiles(hands), nameOf, isHero: tracker.isHero, openSections: openPlayerSections })];
     }
     const all = gatherSessions(hands, others);
     return [
@@ -161,6 +163,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
         // A player this session has not met is known by the name an earlier one saw.
         nameOf: (playerId) => (tracker.isHero(playerId) || all.isHero(playerId) ? 'You' : (tracker.playerName(playerId) ?? all.nameOf(playerId) ?? nameOf(playerId))),
         isHero: (playerId) => tracker.isHero(playerId) || all.isHero(playerId),
+        openSections: openPlayerSections,
       }),
     ];
   }

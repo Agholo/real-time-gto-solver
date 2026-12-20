@@ -31,19 +31,33 @@ const percent = (rate) => (rate === null ? '—' : `${Math.round(rate * 100)}%`)
  * @param {import('./profile-stats.js').PlayerProfile[]} options.profiles
  * @param {(playerId: string) => string} options.nameOf
  * @param {(playerId: string) => boolean} options.isHero
+ * @param {Set<string>} options.openSections the folding sections the player has opened, by key. The tab is
+ *   drawn again with every table message, and a section must stay as it was left; this set is updated as
+ *   sections are opened and closed.
  * @returns {Node[]}
  */
-export function renderPlayers({ profiles, nameOf, isHero }) {
+export function renderPlayers({ profiles, nameOf, isHero, openSections }) {
   if (profiles.length === 0) return [el('p', { class: 'placeholder poker-empty', text: 'No finished hands yet. Players appear here after the first one.' })];
   // The others first, the player seen in most hands on top; the player's own numbers last.
   const ordered = [...profiles.filter(({ playerId }) => !isHero(playerId)), ...profiles.filter(({ playerId }) => isHero(playerId))];
   return [
     el('p', { class: 'note', text: `A type needs ${MIN_HANDS_FOR_TYPE} hands and is an early read until ${HANDS_FOR_FIRM_TYPE}. The notes are rules of thumb for anybody with those numbers; the fewer the hands, the less they mean.` }),
-    ...ordered.map((profile) => renderPlayer(profile, nameOf(profile.playerId), isHero(profile.playerId))),
+    ...ordered.map((profile) => renderPlayer(profile, nameOf(profile.playerId), isHero(profile.playerId), openSections)),
   ];
 }
 
-function renderPlayer(profile, name, isPlayer) {
+// A folding section that opens as the player left it and tells the set when that changes.
+function renderSection(key, openSections, summary, content) {
+  const details = el('details', { class: 'player-numbers' }, [el('summary', { text: summary }), ...content]);
+  details.open = openSections.has(key);
+  details.addEventListener('toggle', () => {
+    if (details.open) openSections.add(key);
+    else openSections.delete(key);
+  });
+  return details;
+}
+
+function renderPlayer(profile, name, isPlayer, openSections) {
   const { type, confidence } = classify(profile);
   const hands = `${profile.hands} ${profile.hands === 1 ? 'hand' : 'hands'}`;
   const typeText = { none: `No type yet · ${hands}`, early: `${type?.label} · early read, ${hands}`, firm: `${type?.label} · ${hands}` }[confidence];
@@ -55,8 +69,8 @@ function renderPlayer(profile, name, isPlayer) {
       el('span', { class: 'hand-result', text: formatSignedChips(profile.net) }),
     ]),
     ...renderAdvice(profile, type, isPlayer),
-    renderNumbers(profile),
-    ...renderShowdowns(profile),
+    renderNumbers(profile, openSections),
+    ...renderShowdowns(profile, openSections),
   ]);
 }
 
@@ -78,7 +92,7 @@ function renderAdvice(profile, type, isPlayer) {
   ];
 }
 
-function renderNumbers({ stats, sizing }) {
+function renderNumbers({ userKey, stats, sizing }, openSections) {
   const rows = STAT_LABELS.map(([key, label, title]) =>
     el('tr', { title }, [
       el('th', { scope: 'row', text: label }),
@@ -93,8 +107,7 @@ function renderNumbers({ stats, sizing }) {
       el('td', { class: 'numeric', text: `${sizing.bets} ${sizing.bets === 1 ? 'bet' : 'bets'}` }),
     ]),
   );
-  return el('details', { class: 'player-numbers' }, [
-    el('summary', { text: 'All numbers' }),
+  return renderSection(`${userKey}|numbers`, openSections, 'All numbers', [
     el('table', { class: 'players-table trend-table' }, [
       el('thead', {}, [el('tr', {}, ['Stat', 'How often', 'Sample'].map((text, index) => el('th', { scope: 'col', class: index === 0 ? '' : 'numeric', text })))]),
       el('tbody', {}, rows),
@@ -102,11 +115,10 @@ function renderNumbers({ stats, sizing }) {
   ]);
 }
 
-function renderShowdowns({ showdowns }) {
+function renderShowdowns({ userKey, showdowns }, openSections) {
   if (showdowns.length === 0) return [];
   return [
-    el('details', { class: 'player-numbers' }, [
-      el('summary', { text: `Hands they showed (${showdowns.length})` }),
+    renderSection(`${userKey}|showdowns`, openSections, `Hands they showed (${showdowns.length})`, [
       el('ul', { class: 'review-decisions' }, showdowns.map((shown) =>
         el('li', { class: 'decision' }, [
           `Hand ${shown.handNumber} `,
