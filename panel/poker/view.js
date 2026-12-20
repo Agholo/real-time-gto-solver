@@ -28,7 +28,7 @@ import { userKeyOf } from './tracker.js';
 const MAX_HANDS_SHOWN = 200;
 const STATUS_LABEL = { watching: 'Watching', playing: 'In progress', unknown: 'Result unknown' };
 const EMPTY_TEXT = 'No hands yet. A hand appears here once its first deal is captured.';
-const TABS = [['table', 'Table'], ['players', 'Players']];
+const TABS = [['table', 'Table'], ['players', 'Players'], ['gtopen', 'GTOpen']];
 
 /**
  * @param {HTMLElement} container
@@ -106,21 +106,34 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
       container.replaceChildren(el('p', { class: 'placeholder poker-empty', text: EMPTY_TEXT }));
       return;
     }
-    if (activeTab === 'players') {
-      container.replaceChildren(renderTabs(), ...renderNameHint(hands), ...renderPlayersTab(hands));
-      return;
-    }
-    const summary = tracker.getSummary();
-    const playerStats = computePlayerStats(hands);
     const leaks = findLeaks(hands, reviewer.get);
     const pickedLeak = leaks.find((leak) => leak.key === pickedLeakKey) ?? null;
+    const tabContent = {
+      table: () => renderTableTab(hands, pickedLeak),
+      players: () => renderPlayersTab(hands),
+      gtopen: () => renderGtopenTab(hands, leaks, pickedLeak),
+    };
+    container.replaceChildren(renderTabs(), ...renderNameHint(hands), ...tabContent[activeTab]());
+  }
+
+  // The table itself: the session's totals and chart, the players' basic numbers, and every hand.
+  function renderTableTab(hands, pickedLeak) {
+    const summary = tracker.getSummary();
+    const playerStats = computePlayerStats(hands);
+    return [
+      renderTiles(summary),
+      ...renderChartSection(summary.series),
+      ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
+      renderHandList(pickedLeak?.hands ?? hands, pickedLeak),
+    ];
+  }
+
+  // Everything that comes from GTOpen: the review and its controls, the leaks, the preflop chart, practice.
+  function renderGtopenTab(hands, leaks, pickedLeak) {
     const spots = preflopSpots(hands, reviewer.get);
     const table = tableProfile(hands, tracker.isHero);
     const spotKey = spots.some((spot) => spot.key === pickedSpotKey) ? pickedSpotKey : (spots[0]?.key ?? null);
-    container.replaceChildren(
-      renderTabs(),
-      ...renderNameHint(hands),
-      renderTiles(summary),
+    return [
       renderReviewPanel({
         hands,
         reviewOf: reviewer.get,
@@ -129,9 +142,12 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
         controls: reviewControls.render(),
         leaks,
         pickedLeakKey: pickedLeak?.key ?? null,
+        // The hands of a leak are in the hand history, which is on the Table tab.
         onPickLeak: (leak) => {
-          pickedLeakKey = leak.key === pickedLeakKey ? null : leak.key;
+          pickedLeakKey = leak.key;
+          activeTab = 'table';
           render();
+          container.querySelector('.hands')?.scrollIntoView({ block: 'start' });
         },
       }),
       ...renderRangeChart({
@@ -145,10 +161,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
         },
       }).map(keepOpen),
       ...practice.render(),
-      ...renderChartSection(summary.series),
-      ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
-      renderHandList(pickedLeak?.hands ?? hands, pickedLeak),
-    );
+    ];
   }
 
   // Two choices on top of the tab: who is listed, and over which hands their numbers are counted.

@@ -78,7 +78,11 @@ the hands recorded before get the names too.
 
 ### Players
 
-The Poker view has two tabs, **Table** and **Players**. Players shows one card per player, the one seen in
+The Poker view has three tabs. **Table** is the table itself: the session's totals and chart, the players'
+basic numbers and the hand history. **Players** profiles the people you play with. **GTOpen** holds
+everything that comes from the solver (see "Review inside the panel").
+
+Players shows one card per player, the one seen in
 most hands first and your own numbers last:
 
 - **A type beside the name**: maniac, calling station, rock, weak-tight, loose-aggressive, tight-aggressive,
@@ -159,7 +163,7 @@ After the flop it checks hands that two players took to the flop.
 ### Review inside the panel
 
 With GTOpen running on this computer, **Review with GTOpen** checks your play without leaving the panel:
-before the flop always, and on the flop, turn and river when you ask for it. The **GTOpen review** block near the top of the Poker view holds the controls and the result:
+before the flop always, and on the flop, turn and river when you ask for it. The **GTOpen** tab of the Poker view holds the controls and the result:
 
 - the latest reviewed hand in full: your cards, the play you made, and a bar of how the solve plays those
   cards (fold, call and raise each have a colour, and the legend under the bar repeats every share and marks
@@ -167,11 +171,12 @@ before the flop always, and on the flop, turn and river when you ask for it. The
 - what that hand cost, with a red edge when it cost something and a green one when it did not
 - the session's totals: hands reviewed, total cost and the costliest hand
 - the session's leaks: the same kind of mistake from the same seat, added up and listed costliest first,
-  such as "BB: folding before the flop where the solve calls, 6 times, 3.20 bb". Click a leak to narrow
-  the hand history to the hands it happened in, and **Show all hands** to see every hand again. Open a
+  such as "BB: folding before the flop where the solve calls, 6 times, 3.20 bb". Click a leak to go to
+  the Table tab with the hand history narrowed to the hands it happened in; **Show all hands** there shows
+  every hand again. Open a
   saved session to read the leaks of an earlier one.
 
-Under the block, **Your preflop play by starting hand** opens a 13 by 13 chart of starting hands for one
+Under it, in the same tab, **Your preflop play by starting hand** opens a 13 by 13 chart of starting hands for one
 preflop spot: a seat and the choices it had there, such as the big blind facing an open. A hand you played
 in that spot is coloured by what you did most (blue fold, green call, orange raise), with a strip showing
 how the solve plays it and a red frame when it cost you. Point at a square for the numbers, and pick
@@ -236,7 +241,7 @@ to the stack in play, chosen among the game open in GTOpen and the preflop games
 
 What it needs and what it does not do:
 
-- The line on top of the block says what your table looks like, the usual number of players and the usual
+- The line on top of the GTOpen tab says what your table looks like, the usual number of players and the usual
   stack in play, and what game to solve for it. After a review it also says whether the game open in GTOpen
   fits: the seats, and the depth by the same margins as GTOpen's own note. It only advises; building and
   solving the game is done in GTOpen.
