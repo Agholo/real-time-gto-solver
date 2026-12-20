@@ -246,7 +246,7 @@ select {
 .frames-head,
 .row {
   display: grid;
-  grid-template-columns: 24px 108px 64px minmax(0, 1fr);
+  grid-template-columns: 24px 108px 64px 64px minmax(0, 1fr);
   align-items: center;
   height: var(--row-height);
 }
@@ -300,11 +300,13 @@ select {
   font-weight: 700;
 }
 
+.cell-gap,
 .cell-size {
   text-align: right;
 }
 
 .cell-time,
+.cell-gap,
 .cell-size {
   color: var(--text-muted);
 }

@@ -1,7 +1,7 @@
 // Detail pane for the selected frame.
 
 import { copyText, el } from './dom.js';
-import { base64ToBytes, bytesToText, formatSize, formatTime, hexDump, parseText } from './decode.js';
+import { base64ToBytes, bytesToText, formatGap, formatSize, formatTime, hexDump, parseText } from './decode.js';
 import { renderJsonTree } from './json-tree.js';
 
 const HEX_BYTE_LIMIT = 64 * 1024;
@@ -28,6 +28,8 @@ function renderMeta(frame, connection) {
   const facts = [
     ['Direction', DIRECTION_LABEL[frame.direction]],
     ['Time', formatTime(frame.at)],
+    ...(frame.sinceLast === null ? [] : [['Since the frame before', formatGap(frame.sinceLast)]]),
+    ...(frame.replyAfter === null ? [] : [['First reply after a sent frame', formatGap(frame.replyAfter)]]),
     ['Type', frameType(frame)],
     ['Size', frame.direction === 'error' ? '—' : formatSize(frame.size)],
     ['Connection', connection?.url || 'Opened before recording started'],

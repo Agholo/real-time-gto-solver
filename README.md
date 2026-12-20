@@ -28,6 +28,9 @@ extension's card and reopen DevTools.
   - binary frames that wrap JSON behind a short header as that JSON, with the header as a hex dump
   - other binary frames as a hex dump, with a UTF-8 reading underneath
   - anything else as raw text
+- The **Gap** column is the time since the frame before it on the same socket, so a stall stands out. A
+  selected frame also shows, when it is the first one received after a frame was sent, how long that reply
+  took: the nearest a socket has to a response time.
 - The list follows new frames while it is scrolled to the bottom.
 - **Preserve log** keeps frames across navigations. **Export JSON** saves everything captured, and
   **Import JSON** opens such a file again (it stops recording and replaces the log).

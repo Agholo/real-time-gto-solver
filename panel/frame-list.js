@@ -2,7 +2,7 @@
 // thousands of frames stay cheap to scroll.
 
 import { el } from './dom.js';
-import { formatSize, formatTime, previewOf } from './decode.js';
+import { formatGap, formatSize, formatTime, previewOf } from './decode.js';
 
 const ROW_HEIGHT = 24;
 const OVERSCAN_ROWS = 8;
@@ -54,6 +54,7 @@ export function createFrameList({ scroller, spacer, rows, onSelect }) {
       [
         el('span', { class: 'cell cell-direction', text: direction.symbol, 'aria-label': direction.label }),
         el('span', { class: 'cell cell-time', text: formatTime(frame.at) }),
+        el('span', { class: 'cell cell-gap', text: frame.sinceLast === null ? '' : `+${formatGap(frame.sinceLast)}` }),
         el('span', { class: 'cell cell-size', text: frame.direction === 'error' ? '' : formatSize(frame.size) }),
         el('span', { class: 'cell cell-preview', text: previewOf(frame) }),
       ],

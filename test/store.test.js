@@ -146,3 +146,31 @@ test('an invalid regex matches nothing and reports the error', () => {
   assert.equal(frames.some(filter.matches), false);
   assert.match(filter.error, /Invalid regular expression/);
 });
+
+test('times each frame against the one before it, and the first reply against the frame sent', () => {
+  const store = createStore();
+  openSocket(store, 'r1');
+  openSocket(store, 'r2');
+  const at = (time, method, requestId) =>
+    store.applyEvent({ method: `Network.webSocketFrame${method}`, params: { requestId, response: textFrame('x') }, sessionId: null, at: time }).frame;
+
+  const first = at(1000, 'Sent', 'r1');
+  const reply = at(1085, 'Received', 'r1');
+  const push = at(1300, 'Received', 'r1');
+  // Another socket keeps its own clock.
+  const other = at(1200, 'Received', 'r2');
+  const again = at(5000, 'Sent', 'r1');
+  const lateReply = at(5400, 'Received', 'r1');
+
+  assert.deepEqual([first.sinceLast, first.replyAfter], [null, null]);
+  assert.deepEqual([reply.sinceLast, reply.replyAfter], [85, 85]);
+  // A second frame received with nothing sent in between answers no message.
+  assert.deepEqual([push.sinceLast, push.replyAfter], [215, null]);
+  assert.deepEqual([other.sinceLast, other.replyAfter], [null, null]);
+  assert.deepEqual([again.sinceLast, lateReply.replyAfter], [3700, 400]);
+
+  // Timings are worked out again on import, so they are left out of an export.
+  const exported = store.toJSON();
+  assert.equal(Object.hasOwn(exported.frames[0], 'sinceLast'), false);
+  assert.equal(Object.hasOwn(exported.connections[0], 'lastFrameAt'), false);
+});
