@@ -968,6 +968,11 @@ th[aria-sort='descending'] .sort::after {
   font-weight: 600;
 }
 
+.scope-switch {
+  display: flex;
+  width: fit-content;
+}
+
 .player-type {
   padding: 1px 8px;
   border: 1px solid var(--border);

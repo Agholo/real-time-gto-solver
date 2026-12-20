@@ -10,6 +10,7 @@ import { toHandHistory } from './hand-history.js';
 import { createPlayersTable } from './players-table.js';
 import { createPractice } from './practice-view.js';
 import { practiceSpots } from './practice.js';
+import { gatherSessions } from './profile/all-sessions.js';
 import { renderPlayers } from './profile/players-view.js';
 import { computeProfiles } from './profile/profile-stats.js';
 import { renderReplay } from './replay-view.js';
@@ -32,14 +33,18 @@ const TABS = [['table', 'Table'], ['players', 'Players']];
  * @param {HTMLElement} container
  * @param {ReturnType<import('./tracker.js').createPokerTracker>} tracker
  * @param {ReturnType<import('./review/review.js').createHandReviewer>} reviewer
- * @param {{ onReviewChange?: () => void }} [options] `onReviewChange`: a hand's review was added or changed
+ * @param {{ onReviewChange?: () => void, getOtherSessions?: () => object[] }} [options] `onReviewChange`: a
+ *   hand's review was added or changed. `getOtherSessions`: the saved sessions other than this one, for
+ *   the players' numbers over all of them.
  */
-export function createPokerView(container, tracker, reviewer, { onReviewChange = () => {} } = {}) {
+export function createPokerView(container, tracker, reviewer, { onReviewChange = () => {}, getOtherSessions = () => [] } = {}) {
   // Finished hands never change, so their rows are built once.
   let rowCache = new WeakMap();
   let cachedIdentity = tracker.getIdentityVersion();
   let exportNote = '';
   let activeTab = 'table';
+  // Whether the Players tab counts this session alone or every saved one with it.
+  let isAllSessions = false;
   // The leak whose hands the hand history is narrowed to, or null for every hand.
   let pickedLeakKey = null;
   // The preflop spot the chart of starting hands is drawn for; the one met most often until one is picked.
@@ -97,7 +102,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
       return;
     }
     if (activeTab === 'players') {
-      container.replaceChildren(renderTabs(), ...renderPlayers({ profiles: computeProfiles(hands), nameOf, isHero: tracker.isHero }));
+      container.replaceChildren(renderTabs(), ...renderPlayersTab(hands));
       return;
     }
     const summary = tracker.getSummary();
@@ -138,6 +143,39 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
       ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
       renderHandList(pickedLeak?.hands ?? hands, pickedLeak),
     );
+  }
+
+  function renderPlayersTab(hands) {
+    const others = getOtherSessions();
+    if (others.length === 0 || !isAllSessions) {
+      return [...renderScopeSwitch(others.length), ...renderPlayers({ profiles: computeProfiles(hands), nameOf, isHero: tracker.isHero })];
+    }
+    const all = gatherSessions(hands, others);
+    return [
+      ...renderScopeSwitch(others.length),
+      el('p', { class: 'note', text: `Counted over ${all.sessions} sessions and ${all.hands.length} hands.` }),
+      ...renderPlayers({
+        profiles: computeProfiles(all.hands),
+        // A player this session has not met is known by the name an earlier one saw.
+        nameOf: (playerId) => (tracker.isHero(playerId) || all.isHero(playerId) ? 'You' : (tracker.playerName(playerId) ?? all.nameOf(playerId) ?? nameOf(playerId))),
+        isHero: (playerId) => tracker.isHero(playerId) || all.isHero(playerId),
+      }),
+    ];
+  }
+
+  // Offered once there is another saved session to count with this one.
+  function renderScopeSwitch(otherCount) {
+    if (otherCount === 0) return [];
+    const scopes = [[false, 'This session'], [true, `All ${otherCount + 1} sessions`]];
+    const buttons = scopes.map(([isAll, label]) => {
+      const button = el('button', { type: 'button', text: label, 'aria-pressed': String(isAll === isAllSessions) });
+      button.addEventListener('click', () => {
+        isAllSessions = isAll;
+        render();
+      });
+      return button;
+    });
+    return [el('div', { class: 'tabs scope-switch', role: 'group', 'aria-label': 'Hands counted' }, buttons)];
   }
 
   function renderTabs() {

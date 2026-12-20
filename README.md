@@ -87,6 +87,11 @@ most hands first and your own numbers last:
   size, each as a rate and as "made of chances".
 - **Hands they showed**: the cards a player showed at showdown, how they played the hand and whether it won.
 
+With another session saved, a switch on top of the tab chooses what is counted: **This session**, or
+**All sessions**, which adds every saved session to the one on screen. A player met in several sessions is
+one player there, whatever table session they sat in, and one this session has not met is shown under the
+name an earlier session saw. More hands make the types and habits firmer.
+
 Everything comes from actions made in the open at the table, counted over finished hands. The types and
 notes are rules of thumb for anybody with those numbers; they say nothing about the hand being played.
 Stats are noisy on few hands: the broad type is usable after 50 to 100, re-raise and steal numbers want a

@@ -174,3 +174,30 @@ test('habits are offered only with enough chances behind them, and say when the 
   assert.deepEqual(names({ vpipAfterBigLoss: stat(6, 10) }), ['After a big loss']);
   assert.deepEqual(names({ vpipAfterBigLoss: stat(3, 10) }), []);
 });
+
+test('gathering sessions puts every hand in the order played and remembers names and the player from the others', async () => {
+  const { gatherSessions } = await import('../panel/poker/profile/all-sessions.js');
+  const earlier = createPokerTracker();
+  received(earlier, { name: 'room_table_entered', table: { clients: [{ id: BORIS, user: { name: 'Boris' } }] } });
+  playStealAndCbet(earlier);
+  playThreeBet(earlier);
+  const saved = { table: earlier.snapshot() };
+  saved.table.hands.forEach((hand, index) => {
+    hand.startedAt = 100 + index;
+  });
+
+  const current = createPokerTracker();
+  playShowdown(current);
+  const all = gatherSessions(current.getHands(), [saved]);
+
+  assert.deepEqual([all.sessions, all.hands.map((hand) => hand.startedAt)], [2, [100, 101, 1000]]);
+  assert.equal(all.nameOf('300_OTHER_SESSION_ID'), 'Boris');
+  assert.equal(all.nameOf(ANNA), null);
+  assert.deepEqual([all.isHero(HERO), all.isHero(BORIS)], [true, false]);
+
+  // Boris, met in both, is one player over all three hands.
+  const boris = computeProfiles(all.hands).find((profile) => profile.userKey === '300');
+  assert.deepEqual([boris.hands, pair(boris.stats.pfr), pair(boris.stats.wtsd)], [3, [2, 3], [1, 2]]);
+  // With no other session, it is this session alone.
+  assert.equal(gatherSessions(current.getHands(), []).sessions, 1);
+});

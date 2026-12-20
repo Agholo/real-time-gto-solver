@@ -4,7 +4,7 @@
 
 import { el } from '../dom.js';
 import { createHandReviewer } from './review/review.js';
-import { buildSession, describeSession, restoreSession } from './sessions/session.js';
+import { buildSession, describeSession, restoreSession, sessionIdOf } from './sessions/session.js';
 import { renderTrend } from './sessions/trend-view.js';
 import { createPokerTracker } from './tracker.js';
 import { createPokerView } from './view.js';
@@ -43,7 +43,14 @@ export function createPokerPane({ bar, content, client, sessionStore, onAvailabl
     const reviewer = createHandReviewer(client);
     const table = { pane, tracker, reviewer, saveTimer: null };
     // A review that arrives later is part of the session too.
-    table.view = createPokerView(pane, tracker, reviewer, { onReviewChange: () => scheduleSave(table) });
+    table.view = createPokerView(pane, tracker, reviewer, {
+      onReviewChange: () => scheduleSave(table),
+      // Every saved session but the one this table is itself kept as.
+      getOtherSessions: () => {
+        const ownId = sessionIdOf(tracker.snapshot().hands);
+        return sessions.filter(({ id }) => id !== ownId);
+      },
+    });
     return table;
   }
 

@@ -14,6 +14,16 @@ import { summariseReviews } from '../review/review.js';
  */
 
 /**
+ * The id a session of these hands is saved under: the same hands always give the same one.
+ * @param {object[]} hands finished hands, oldest first
+ * @returns {string | null} null while there is none
+ */
+export function sessionIdOf(hands) {
+  const [first] = hands;
+  return first ? `${first.startedAt}-${first.id ?? first.number}` : null;
+}
+
+/**
  * @param {ReturnType<import('../tracker.js').createPokerTracker>} tracker
  * @param {ReturnType<import('../review/review.js').createHandReviewer>} reviewer
  * @param {number} [now]
@@ -27,7 +37,7 @@ export function buildSession(tracker, reviewer, now = Date.now()) {
   const { reviewed, cost } = summariseReviews(table.hands, reviewer.get);
   const smallBlind = table.hands.at(-1).smallBlind;
   return {
-    id: `${first.startedAt}-${first.id ?? first.number}`,
+    id: sessionIdOf(table.hands),
     startedAt: first.startedAt,
     savedAt: now,
     summary: { hands: table.hands.length, handsPlayed, net, bigBlind: smallBlind === null ? null : smallBlind * 2, reviewed, cost },
