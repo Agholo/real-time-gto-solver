@@ -5,10 +5,12 @@
 import { el } from '../dom.js';
 import { createHandReviewer } from './review/review.js';
 import { buildSession, describeSession, restoreSession } from './sessions/session.js';
+import { renderTrend } from './sessions/trend-view.js';
 import { createPokerTracker } from './tracker.js';
 import { createPokerView } from './view.js';
 
 const LIVE = 'live';
+const TREND = 'trend';
 const SAVE_DELAY_MS = 1000;
 const DELETE_CONFIRM_MS = 4000;
 
@@ -27,6 +29,10 @@ export function createPokerPane({ bar, content, client, sessionStore, onAvailabl
   // The saved session on screen, or null while it is the live table.
   let opened = null;
   let lastFinishedHand = null;
+  // The page that puts every saved session side by side, shown in place of a table.
+  const trendPane = el('div', { class: 'poker-table', hidden: '' });
+  content.append(trendPane);
+  let isShowingTrend = false;
   let isAwaitingDeleteConfirm = false;
   let note = '';
 
@@ -61,6 +67,12 @@ export function createPokerPane({ bar, content, client, sessionStore, onAvailabl
     }
     renderBar();
     onAvailable();
+  }
+
+  function showTrend(isShown) {
+    isShowingTrend = isShown;
+    trendPane.hidden = !isShown;
+    live.pane.hidden = isShown || Boolean(opened);
   }
 
   function open(id) {
@@ -114,12 +126,15 @@ export function createPokerPane({ bar, content, client, sessionStore, onAvailabl
     }
     const select = el('select', { 'aria-label': 'Session shown' }, [
       el('option', { value: LIVE, text: 'Live table' }),
+      ...(sessions.length > 1 ? [el('option', { value: TREND, text: `All ${sessions.length} sessions over time` })] : []),
       ...sessions.map((session) => el('option', { value: session.id, text: describeSession(session) })),
     ]);
-    select.value = opened?.id ?? LIVE;
+    select.value = isShowingTrend ? TREND : (opened?.id ?? LIVE);
     select.addEventListener('change', () => {
-      if (select.value === LIVE) close();
-      else open(select.value);
+      const picked = select.value;
+      close();
+      showTrend(picked === TREND);
+      if (picked !== LIVE && picked !== TREND) open(picked);
       render();
     });
     const deleteButton = el('button', {
@@ -138,7 +153,8 @@ export function createPokerPane({ bar, content, client, sessionStore, onAvailabl
 
   function render() {
     renderBar();
-    (opened?.table ?? live).view.render();
+    if (isShowingTrend) trendPane.replaceChildren(...renderTrend(sessions));
+    else (opened?.table ?? live).view.render();
   }
 
   sessionStore

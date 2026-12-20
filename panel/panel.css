@@ -940,6 +940,37 @@ th[aria-sort='descending'] .sort::after {
   list-style: none;
 }
 
+.trend-table th[scope='row'] {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.trend-bar-cell {
+  width: 30%;
+  min-width: 80px;
+}
+
+.trend-bar {
+  display: block;
+  height: 10px;
+  background: var(--series);
+  border-radius: 0 4px 4px 0;
+}
+
+.leak-trend {
+  display: flex;
+  gap: 12px;
+  padding: 5px 8px;
+}
+
+.leak-trend[data-direction='better'] .leak-cost {
+  color: var(--sent);
+}
+
+.leak-trend[data-direction='worse'] .leak-cost {
+  color: var(--error);
+}
+
 .leak-list {
   margin: 0;
   padding: 0;

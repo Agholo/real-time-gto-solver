@@ -75,6 +75,10 @@ this computer.
 - A session runs from the first hand recorded until **Clear**, a page reload, or DevTools closing. The same
   hands are never saved twice: importing a capture again replaces the session it made before.
 - **Delete session** removes the one that is open, on a second click.
+- With two or more saved, **All sessions over time** in the list puts them in one table, oldest first:
+  hands, result in big blinds, hands reviewed, and what the mistakes cost per 100 reviewed hands, with a
+  bar to compare. Under it, your three costliest leaks: what each cost per 100 hands in the earlier sessions
+  against the newest one, and whether it is getting better or worse.
 - A flop that was still waiting for its solve when the session was put away is marked as not solved.
 
 ### Reviewing hands in a solver

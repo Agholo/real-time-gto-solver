@@ -652,3 +652,33 @@ test('leaks add up the same mistake from the same seat, costliest first, with th
     { key: 'SB|pre:raise:call', position: 'SB', text: 'raising before the flop where the solve calls', times: 2, cost: 0.2, hands: [first, second] },
   ]);
 });
+
+test('the trend puts sessions oldest first and says whether a leak is getting better', async () => {
+  const { leakTrend, sessionTrend } = await import('../panel/poker/sessions/trend.js');
+  const leakReview = (cost) => ({ status: 'reviewed', decisions: [{ position: 'BB', isCounted: true, cost, mistake: { key: 'pre:fold:call', text: 'folding before the flop where the solve calls' } }], postflop: null });
+  const cleanReview = { status: 'reviewed', decisions: [], postflop: null };
+  const session = (startedAt, reviews, net = 0) => ({
+    id: String(startedAt),
+    startedAt,
+    summary: { hands: reviews.length, handsPlayed: reviews.length, net, bigBlind: 1000, reviewed: reviews.length, cost: reviews.reduce((total, review) => total + (review.decisions[0]?.cost ?? 0), 0) },
+    table: { hands: reviews.map((_, index) => ({ number: index + 1 })) },
+    reviews,
+  });
+  // Newest first, as the store lists them.
+  const sessions = [
+    session(3000, [leakReview(0.2), cleanReview, cleanReview, cleanReview]),
+    session(2000, [leakReview(1), leakReview(1)], -2500),
+    session(1000, [leakReview(1), cleanReview], 4000),
+  ];
+
+  assert.deepEqual(sessionTrend(sessions).map(({ startedAt, netBb, costPer100 }) => [startedAt, netBb, costPer100]), [
+    [1000, 4, 50],
+    [2000, -2.5, 100],
+    [3000, 0, 5],
+  ]);
+  // 3 bb over the 4 earlier hands is 75 per 100; 0.2 bb over the newest 4 is 5.
+  assert.deepEqual(leakTrend(sessions), [
+    { key: 'BB|pre:fold:call', position: 'BB', text: 'folding before the flop where the solve calls', before: 75, now: 5, direction: 'better' },
+  ]);
+  assert.deepEqual(leakTrend(sessions.slice(2)), []);
+});
