@@ -93,8 +93,16 @@ most hands first and your own numbers last:
   size, each as a rate and as "made of chances".
 - **Hands they showed**: the cards a player showed at showdown, how they played the hand and whether it won.
 
-With another session saved, a switch on top of the tab chooses what is counted: **This session**, or
-**All sessions**, which adds every saved session to the one on screen. A player met in several sessions is
+Two switches on top of the tab choose what it shows:
+
+- **On this table** or **All players**: only the players seated at the table now, or everybody met. A player
+  is at the table from when the table lists them, deals them in or shows them acting, until it says they
+  left; sitting down at another table starts the list again. In a saved session, the players of its last
+  hand count as the table.
+- **This session** or **All sessions**, once another session is saved: the hands counted for each player.
+
+The two combine, so "On this table" with "All sessions" is everything you have on the people you are
+sitting with. All sessions adds every saved session to the one on screen. A player met in several sessions is
 one player there, whatever table session they sat in, and one this session has not met is shown under the
 name an earlier session saw. More hands make the types and habits firmer.
 

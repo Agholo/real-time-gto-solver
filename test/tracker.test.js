@@ -339,3 +339,29 @@ test('a session saved with names by player id comes back with them', () => {
   tracker.restore({ hands: [], players: [['200_OLD', 'Anna'], ['300', 'Boris'], ['400_X', null]], heroPrefix: '100' });
   assert.deepEqual([tracker.playerName(ANNA), tracker.playerName(BORIS), tracker.playerName('400_Y'), tracker.isHero(HERO)], ['Anna', 'Boris', null, true]);
 });
+
+test('follows who is at the table: listed, dealt in or seen acting, less those who left', () => {
+  const tracker = createPokerTracker();
+  seatPlayers(tracker);
+  assert.deepEqual([ANNA, BORIS, HERO].map(tracker.isSeated), [true, true, false]);
+  // The deal seats everybody in it, the player too, and under whichever id they sit with now.
+  startHand(tracker);
+  assert.equal(tracker.isSeated(HERO), true);
+  assert.equal(tracker.isSeated('200_ANOTHER_SITTING'), true);
+
+  received(tracker, { name: 'table_user_left', client: BORIS });
+  assert.deepEqual([ANNA, BORIS].map(tracker.isSeated), [true, false]);
+  // Somebody seen acting is at the table, even when the table never listed them.
+  received(tracker, { name: 'game_start_move', id: '400_DDDD', cash: 5000, T: 1 });
+  assert.equal(tracker.isSeated('400_DDDD'), true);
+
+  // Sitting down at another table replaces the list.
+  received(tracker, { name: 'room_table_entered', table: { clients: [{ id: BORIS, user: { name: 'Boris' } }] } });
+  assert.deepEqual([ANNA, BORIS, '400_DDDD'].map(tracker.isSeated), [false, true, false]);
+});
+
+test('a saved session counts the players of its last hand as at the table', () => {
+  const tracker = createPokerTracker();
+  tracker.restore({ hands: [{ playerIds: [ANNA, HERO] }, { playerIds: [HERO, BORIS] }], players: [], heroPrefix: '100' });
+  assert.deepEqual([ANNA, BORIS, HERO].map(tracker.isSeated), [false, true, true]);
+});

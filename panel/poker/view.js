@@ -46,6 +46,8 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
   let activeTab = 'table';
   // Whether the Players tab counts this session alone or every saved one with it.
   let isAllSessions = false;
+  // Whether the Players tab lists only the players at the table now, or everybody met.
+  let isTableOnly = true;
   // The folding sections opened in the Players tab, which a redraw must leave open.
   const openPlayerSections = new Set();
   // The leak whose hands the hand history is narrowed to, or null for every hand.
@@ -149,38 +151,52 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     );
   }
 
+  // Two choices on top of the tab: who is listed, and over which hands their numbers are counted.
   function renderPlayersTab(hands) {
     const others = getOtherSessions();
-    if (others.length === 0 || !isAllSessions) {
-      return [...renderScopeSwitch(others.length), ...renderPlayers({ profiles: computeProfiles(hands), nameOf, isHero: tracker.isHero, openSections: openPlayerSections })];
+    const all = isAllSessions && others.length > 0 ? gatherSessions(hands, others) : null;
+    const profiles = computeProfiles(all ? all.hands : hands);
+    const listed = isTableOnly ? profiles.filter(({ playerId }) => tracker.isSeated(playerId)) : profiles;
+    const switches = el('div', { class: 'player-switches' }, [
+      renderSwitch('Players listed', [[true, 'On this table'], [false, 'All players']], isTableOnly, (isOn) => {
+        isTableOnly = isOn;
+      }),
+      // Offered once there is another saved session to count with this one.
+      ...(others.length > 0
+        ? [
+            renderSwitch('Hands counted', [[false, 'This session'], [true, `All ${others.length + 1} sessions`]], isAllSessions, (isOn) => {
+              isAllSessions = isOn;
+            }),
+          ]
+        : []),
+    ]);
+    if (isTableOnly && listed.length === 0) {
+      return [switches, el('p', { class: 'placeholder poker-empty', text: 'Nobody at the table has finished a hand in these hands yet. All players lists everybody met.' })];
     }
-    const all = gatherSessions(hands, others);
     return [
-      ...renderScopeSwitch(others.length),
-      el('p', { class: 'note', text: `Counted over ${all.sessions} sessions and ${all.hands.length} hands.` }),
+      switches,
+      ...(all ? [el('p', { class: 'note', text: `Counted over ${all.sessions} sessions and ${all.hands.length} hands.` })] : []),
       ...renderPlayers({
-        profiles: computeProfiles(all.hands),
+        profiles: listed,
         // A player this session has not met is known by the name an earlier one saw.
-        nameOf: (playerId) => (tracker.isHero(playerId) || all.isHero(playerId) ? 'You' : (tracker.playerName(playerId) ?? all.nameOf(playerId) ?? nameOf(playerId))),
-        isHero: (playerId) => tracker.isHero(playerId) || all.isHero(playerId),
+        nameOf: all ? (playerId) => (tracker.isHero(playerId) || all.isHero(playerId) ? 'You' : (tracker.playerName(playerId) ?? all.nameOf(playerId) ?? nameOf(playerId))) : nameOf,
+        isHero: all ? (playerId) => tracker.isHero(playerId) || all.isHero(playerId) : tracker.isHero,
         openSections: openPlayerSections,
       }),
     ];
   }
 
-  // Offered once there is another saved session to count with this one.
-  function renderScopeSwitch(otherCount) {
-    if (otherCount === 0) return [];
-    const scopes = [[false, 'This session'], [true, `All ${otherCount + 1} sessions`]];
-    const buttons = scopes.map(([isAll, label]) => {
-      const button = el('button', { type: 'button', text: label, 'aria-pressed': String(isAll === isAllSessions) });
+  // A row of buttons of which one is on; picking another sets it and draws the tab again.
+  function renderSwitch(label, choices, chosen, onPick) {
+    const buttons = choices.map(([value, text]) => {
+      const button = el('button', { type: 'button', text, 'aria-pressed': String(value === chosen) });
       button.addEventListener('click', () => {
-        isAllSessions = isAll;
+        onPick(value);
         render();
       });
       return button;
     });
-    return [el('div', { class: 'tabs scope-switch', role: 'group', 'aria-label': 'Hands counted' }, buttons)];
+    return el('div', { class: 'tabs', role: 'group', 'aria-label': label }, buttons);
   }
 
   // The table names its players when they sit down. Anybody seated before recording began stays a number
