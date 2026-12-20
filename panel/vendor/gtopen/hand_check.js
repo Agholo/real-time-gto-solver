@@ -39,7 +39,6 @@ export function classIndex(cards) {
 /** "AQo", "T9s", "77". */
 export function className(cards) {
   const [a, b] = [...cards].sort((x, y) => RANKS.indexOf(y[0]) - RANKS.indexOf(x[0]));
-  console.log("a", a, "\tb", b)
   if (a[0] === b[0]) return a[0] + b[0];
   return a[0] + b[0] + (a[1] === b[1] ? 's' : 'o');
 }

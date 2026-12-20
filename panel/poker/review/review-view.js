@@ -6,7 +6,7 @@ import { renderCard } from '../card-view.js';
 import { summariseReviews } from './review.js';
 
 const NO_REVIEWS_TEXT =
-  'No hands reviewed yet. With GTOpen running and a solved game open in its Preflop Lab, tick the box or press Review with GTOpen. Only hands that are over are checked.';
+  'No hands reviewed yet. With GTOpen running and a solved game open in its Preflop Lab, tick “Review each hand when it ends” or press Review with GTOpen. Only hands that are over are checked.';
 // Colour group of an action in the strategy bar; anything else is a raise.
 const MIX_GROUP = { fold: 'fold', call: 'call', check: 'call' };
 const mixGroupOf = (kind) => MIX_GROUP[kind] ?? 'raise';
@@ -15,6 +15,8 @@ const VERDICT_TEXT = { fine: 'No cost counted', none: 'Not reviewed' };
 const formatBb = (amount) => `${amount.toFixed(2)} bb`;
 const formatShare = (share) => `${Math.round(share * 100)}%`;
 const mixText = (mix) => mix.map(({ label, share }) => `${label} ${formatShare(share)}`).join(', ');
+// Every decision checked in a hand, in the order it was played.
+const decisionsOf = (review) => [...review.decisions, ...(review.postflop?.decisions ?? [])];
 
 /**
  * @typedef {import('./review.js').HandReview} HandReview
@@ -47,7 +49,7 @@ function renderLatest(hand, review) {
   const verdictText = verdict === 'costly' ? `Cost ${formatBb(review.cost)}` : VERDICT_TEXT[verdict];
   const body = isReviewed
     ? [
-        el('ul', { class: 'gto-decisions' }, review.decisions.map((decision) => renderLatestDecision(decision, review.handClass))),
+        el('ul', { class: 'gto-decisions' }, decisionsOf(review).map((decision) => renderLatestDecision(decision, review.handClass))),
         ...notesOf(review).map((text) => el('p', { class: 'note', text })),
       ]
     : [el('p', { class: 'note', text: `Not reviewed: ${review.reason}.` })];
@@ -75,7 +77,7 @@ function handVerdict(review) {
 function renderLatestDecision(decision, handClass) {
   return el('li', { class: 'gto-decision' }, [
     el('p', { class: 'gto-line' }, [
-      el('strong', { text: decision.position }),
+      el('strong', { text: `${decision.street} · ${decision.position}` }),
       ' You played ',
       el('strong', { text: decision.played }),
       `. ${verdictOf(decision)}`,
@@ -130,10 +132,10 @@ export function renderHandReview(review) {
   return [
     el('section', { class: 'review' }, [
       el('h4', { class: 'review-title' }, [
-        `Preflop review · ${review.handClass}`,
+        `Review · ${review.handClass}`,
         el('span', { class: 'review-cost', text: `Cost ${formatBb(review.cost)}` }),
       ]),
-      el('ul', { class: 'review-decisions' }, review.decisions.map((decision) => renderDecision(decision, review.handClass))),
+      el('ul', { class: 'review-decisions' }, decisionsOf(review).map((decision) => renderDecision(decision, review.handClass))),
       ...notesOf(review).map((text) => el('p', { class: 'note', text })),
     ]),
   ];
@@ -142,8 +144,24 @@ export function renderHandReview(review) {
 function notesOf(review) {
   return [
     ...(review.stoppedBecause ? [`Not checked further: ${review.stoppedBecause}.`] : []),
+    ...flopNotesOf(review.postflop),
+    ...(review.game ? [`Checked in the saved game “${review.game.name}”, solved at ${Math.round(review.game.stack)} bb.`] : []),
     ...review.notes.map((note) => `Note: ${note}.`),
   ];
+}
+
+/** @param {import('./postflop.js').FlopReview | null} postflop */
+function flopNotesOf(postflop) {
+  if (!postflop) return [];
+  if (postflop.status === 'queued') return ['After the flop: waiting for GTOpen to solve this flop.'];
+  if (postflop.status === 'reviewed') {
+    return [
+      ...(postflop.stoppedBecause ? [`Not checked further: ${postflop.stoppedBecause}.`] : []),
+      // A quick solve is rough, so say how rough: costs smaller than this mean little.
+      ...(postflop.accuracy === null ? [] : [`After the flop: solved to within ${postflop.accuracy.toFixed(1)}% of the pot.`]),
+    ];
+  }
+  return [`After the flop not checked: ${postflop.reason}.`];
 }
 
 /** @param {ReviewedDecision} decision */
@@ -152,14 +170,21 @@ function renderDecision(decision, handClass) {
     ? `GTOpen plays ${handClass} here: ${mixText(decision.solverMix)}.`
     : `GTOpen’s solve does not bring ${handClass} to this spot.`;
   return el('li', { class: decision.isCounted ? 'decision decision-costly' : 'decision' }, [
-    el('strong', { text: decision.position }),
+    el('strong', { text: `${decision.street} · ${decision.position}` }),
     ` You played ${decision.played}. ${mix} ${verdictOf(decision)}`,
   ]);
 }
 
 function verdictOf(decision) {
-  const rare = decision.isRare ? ' The solve takes this play less than 1 time in 1,000.' : '';
+  const rare = rareNote(decision);
   if (decision.cost === null) return `No values available for this spot.${rare}`;
   if (!decision.isCounted) return `No cost counted.${rare}`;
   return `Cost ${formatBb(decision.cost)}${decision.best ? `; best was ${decision.best}` : ''}.${rare}`;
+}
+
+// GTOpen's line for a play the solve hardly makes differs before and after the flop.
+function rareNote(decision) {
+  if (!decision.isRare) return '';
+  if (decision.street === 'Preflop') return ' The solve takes this play less than 1 time in 1,000.';
+  return ' The solve takes this play less than 1 time in 20, so the cost is rough.';
 }

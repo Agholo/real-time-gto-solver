@@ -1,16 +1,19 @@
-// Post-hand review: checks the player's preflop decisions in finished hands
-// against the game solved in a local GTOpen.
+// Post-hand review: checks the player's decisions in finished hands against a
+// local GTOpen. Before the flop it reads the game solved in the Preflop Lab; after
+// the flop, when asked to, it has GTOpen solve that hand's flop (see postflop.js).
 //
 // Only hands that are over are ever reviewed. A hand in progress is skipped
 // here on purpose: this is a study tool for after the hand, not advice during it.
 
-import { bestAction, className, counted, gameNotes, mixOf, walkPreflop } from '../../vendor/gtopen/hand_check.js';
+import { className, gameNotes, walkPreflop } from '../../vendor/gtopen/hand_check.js';
 import { readHand } from '../../vendor/gtopen/hand_history.js';
 import { RARE_STEP } from '../../vendor/gtopen/preflop_reach.js';
 import { toHandHistory } from '../hand-history.js';
+import { summariseDecision, totalCost } from './decision.js';
+import { closestGame, createGameLibrary, effectiveStack } from './game-library.js';
+import { FLOP_SESSION, planFlopReview, readFlopResult, runFlopChecks } from './postflop.js';
 
 const NO_GAME_STATUS = 400;
-const MIN_SHARE_SHOWN = 0.005;
 
 const MESSAGES = {
   noGame: 'No game is open in GTOpen’s Preflop Lab. Build and solve the game you play there first.',
@@ -19,21 +22,18 @@ const MESSAGES = {
 };
 
 /**
- * @typedef {object} ReviewedDecision
- * @property {string} position the player's seat name in the solved game, such as "BB"
- * @property {string} played label of the action the player took
- * @property {{ label: string, kind: string, share: number }[] | null} solverMix how the solve plays these
- *   cards here (`kind` is GTOpen's action kind, such as "fold" or "raise"), or null when the solve does not
- *   bring these cards to this point
- * @property {string | null} best the solve's best action for these cards, when it differs from `played`
- * @property {number | null} cost big blinds given up against the best action; null when no values are known
- * @property {boolean} isCounted false when the cost is noise or the action is part of the solve's own mix
- * @property {boolean} isRare the action is one the solve takes under 1 time in 1,000
+ * @typedef {import('./decision.js').ReviewedDecision} ReviewedDecision
+ * @typedef {import('./postflop.js').FlopReview} FlopReview
  */
 
 /**
+ * `decisions` are the ones before the flop; `postflop` holds the later ones once GTOpen has solved the
+ * hand's flop, and is null when the flop was not asked for or the player had no play on it. `cost` covers
+ * every decision checked so far. `game` names the saved game the hand was checked in when stack depth was
+ * matched, and is null when it was the game open in GTOpen.
  * @typedef {{ status: 'reviewed', handClass: string, decisions: ReviewedDecision[], stoppedBecause: string | null,
- *   notes: string[], cost: number } | { status: 'skipped' | 'failed', reason: string }} HandReview
+ *   notes: string[], postflop: FlopReview | null, game: { name: string, stack: number } | null, cost: number }
+ *   | { status: 'skipped' | 'failed', reason: string }} HandReview
  */
 
 /**
@@ -42,6 +42,13 @@ const MESSAGES = {
 export function createHandReviewer(client) {
   /** @type {WeakMap<object, HandReview>} */
   let reviews = new WeakMap();
+  const library = createGameLibrary(client);
+  // Job ids are filed in one place in GTOpen, so each panel's ids start with their own stamp.
+  const jobStamp = Date.now().toString(36);
+  let jobCount = 0;
+  let hasDroppedOldAnswers = false;
+
+  const isAwaitingFlop = (hand) => reviews.get(hand)?.postflop?.status === 'queued';
 
   async function loadGame() {
     let game;
@@ -52,10 +59,19 @@ export function createHandReviewer(client) {
     }
     if (game.state === 'running') throw new Error(MESSAGES.solving);
     if (!(game.iteration > 0)) throw new Error(MESSAGES.unsolved);
-    return game.config;
+    return game;
   }
 
-  // Hands of one session share most of their early decision points.
+  // The questions asked of one game. Hands of one session share most of their early decision points.
+  function askerFor(includeFlop) {
+    return {
+      node: memoized(client.node),
+      evs: memoized(client.actionEvs),
+      flopSetup: includeFlop ? memoized(client.flopSetup) : null,
+      nextJobId: () => `${jobStamp}-${(jobCount += 1)}`,
+    };
+  }
+
   function memoized(call) {
     const answers = new Map();
     return (path) => {
@@ -63,6 +79,14 @@ export function createHandReviewer(client) {
       if (!answers.has(key)) answers.set(key, call(path));
       return answers.get(key);
     };
+  }
+
+  // The answers of an earlier panel are of no use to this one, and would only pile up in GTOpen.
+  async function dropOldAnswers() {
+    if (hasDroppedOldAnswers) return;
+    hasDroppedOldAnswers = true;
+    // GTOpen reports an error when there was nothing to drop.
+    await client.dropFlopChecks(FLOP_SESSION).catch(() => {});
   }
 
   return {
@@ -76,68 +100,131 @@ export function createHandReviewer(client) {
      * @param {object[]} hands hands from the poker tracker
      * @param {(playerId: string) => boolean} isHero
      * @param {(done: number, total: number, hand: object) => void} [onProgress] called after each hand
+     * @param {{ includeFlop?: boolean, matchDepth?: boolean }} [options] `includeFlop`: also queue each
+     *   hand's play after the flop for `reviewFlops`. `matchDepth`: check each hand in the solved game whose
+     *   stack is closest to the hand's, among the open game and GTOpen's saved ones, opening it there.
      * @returns {Promise<number>} how many hands were reviewed in this call
      * @throws when GTOpen is unreachable or has no solved game open
      */
-    async reviewAll(hands, isHero, onProgress = () => {}) {
+    async reviewAll(hands, isHero, onProgress = () => {}, { includeFlop = false, matchDepth = false } = {}) {
       // A hand the player only watched has no decision of theirs to check.
       const pending = hands.filter((hand) => hand.finished && hand.heroCards && !reviews.has(hand));
       if (pending.length === 0) return 0;
 
-      const config = await loadGame();
-      const io = { node: memoized(client.node), evs: memoized(client.actionEvs) };
-      for (const [index, hand] of pending.entries()) {
-        reviews.set(hand, await reviewHand(hand, isHero, config, io));
-        onProgress(index + 1, pending.length, hand);
+      const open = await loadGame();
+      const games = matchDepth ? await library.read(open) : [];
+      const readings = pending.map((hand) => ({ hand, ...readPlayedHand(hand, isHero) }));
+      let done = 0;
+      for (const { game, group } of groupedByGame(readings, games)) {
+        // One game at a time: every hand of a group is asked about while its game is the open one.
+        const config = game ? await library.use(game) : open.config;
+        const io = askerFor(includeFlop);
+        for (const { hand, parsed, review } of group) {
+          reviews.set(hand, review ?? (await checkHand(parsed, config, io, matchDepth ? game : null)));
+          onProgress((done += 1), pending.length, hand);
+        }
       }
       return pending.length;
+    },
+    /** Whether any reviewed hand still waits for GTOpen to solve its flop. */
+    hasQueuedFlops: (hands) => hands.some(isAwaitingFlop),
+    /**
+     * Has GTOpen solve the flop of every hand that waits for it, and adds the decisions after the flop to
+     * those reviews. GTOpen solves one flop at a time, so this can take long.
+     * @param {object[]} hands hands from the poker tracker
+     * @param {{ onProgress?: (done: number, total: number) => void, onReviewed?: (hand: object) => void,
+     *   wait?: (ms: number) => Promise<void> }} [options]
+     * @returns {Promise<number>} how many hands got an answer
+     * @throws when GTOpen is unreachable or busy with another check; the hands then keep waiting
+     */
+    async reviewFlops(hands, { onProgress, onReviewed = () => {}, wait } = {}) {
+      const queued = hands.filter(isAwaitingFlop);
+      if (queued.length === 0) return 0;
+
+      await dropOldAnswers();
+      const waiting = queued.map((hand) => ({ hand, flop: reviews.get(hand).postflop }));
+      const results = await runFlopChecks(client, waiting.map(({ flop }) => flop.job), { onProgress, wait });
+      let answered = 0;
+      for (const { hand, flop } of waiting) {
+        const result = results[flop.job.id];
+        // A check that was stopped leaves the flops it did not reach without an answer, and `stopFlops`
+        // has given up on those hands meanwhile.
+        if (!result || !isAwaitingFlop(hand)) continue;
+        reviews.set(hand, withCost({ ...reviews.get(hand), postflop: readFlopResult(result, flop.position) }));
+        answered += 1;
+        onReviewed(hand);
+      }
+      return answered;
+    },
+    /**
+     * Stops the flop check running in GTOpen and gives up on the hands that waited for it, so they are not
+     * sent again. Only for a check this panel started: GTOpen has one stop for whichever check is running.
+     * @param {object[]} hands hands from the poker tracker
+     * @returns {Promise<object[]>} the hands that were waiting
+     */
+    async stopFlops(hands) {
+      const waiting = hands.filter(isAwaitingFlop);
+      for (const hand of waiting) {
+        reviews.set(hand, { ...reviews.get(hand), postflop: { status: 'skipped', reason: 'the flop solve was stopped' } });
+      }
+      await client.stopFlopCheck();
+      return waiting;
     },
   };
 }
 
-async function reviewHand(hand, isHero, config, io) {
-  console.log("hand", hand)
+// The hand as GTOpen's reader sees it, or the review of a hand that cannot be read.
+function readPlayedHand(hand, isHero) {
   const { text, exported, skipped } = toHandHistory([hand], isHero);
-  if (exported === 0) return { status: 'skipped', reason: skipped[0]?.reason ?? 'the hand is not finished' };
-
+  if (exported === 0) return { review: { status: 'skipped', reason: skipped[0]?.reason ?? 'the hand is not finished' } };
   try {
-    const parsed = readHand(text.split('\n'));
+    return { parsed: readHand(text.split('\n')) };
+  } catch (error) {
+    return { review: { status: 'failed', reason: error.message } };
+  }
+}
+
+// The hands in the order they came, bundled by the game each is checked in, so a game is opened once.
+// With no games to choose from, every hand is checked in the open one.
+function groupedByGame(readings, games) {
+  const groups = new Map();
+  for (const reading of readings) {
+    // The open game, the first of the list, takes a hand none of the games has a seat for.
+    const game = reading.parsed && games.length > 0 ? (closestGame(games, effectiveStack(reading.parsed), reading.parsed.n) ?? games[0]) : null;
+    const key = game?.name ?? '';
+    if (!groups.has(key)) groups.set(key, { game, group: [] });
+    groups.get(key).group.push(reading);
+  }
+  return [...groups.values()];
+}
+
+async function checkHand(parsed, config, io, game) {
+  try {
     const walk = await walkPreflop(parsed, config, io);
-    const decisions = walk.decisions.map(summariseDecision);
-    return {
+    return withCost({
       status: 'reviewed',
       handClass: className(parsed.cards),
-      decisions,
+      decisions: walk.decisions.map((decision) => summariseDecision(decision, { position: decision.pos, playedShare: RARE_STEP })),
       stoppedBecause: walk.cut ? describeCut(walk.cut) : null,
-      notes: gameNotes(parsed, config),
-      cost: decisions.reduce((total, decision) => total + (decision.isCounted ? decision.cost : 0), 0),
-    };
+      notes: gameNotes(atStackInPlay(parsed), config),
+      postflop: io.flopSetup ? await planFlopReview(parsed, walk, config, io.flopSetup, io.nextJobId()) : null,
+      game: game ? { name: game.name, stack: config.stack } : null,
+    });
   } catch (error) {
     return { status: 'failed', reason: error.message };
   }
 }
 
-/** @returns {ReviewedDecision} */
-function summariseDecision(decision) {
-  const labelOf = (index) => decision.actions[index]?.label ?? null;
-  const mix = mixOf(decision);
-  const best = bestAction(decision, RARE_STEP);
-  const hasCost = Number.isFinite(decision.loss);
-  return {
-    position: decision.pos,
-    played: labelOf(decision.chosen),
-    solverMix: mix && shares(mix, decision.actions),
-    best: best >= 0 && best !== decision.chosen ? labelOf(best) : null,
-    cost: hasCost ? decision.loss : null,
-    isCounted: counted(decision) > 0,
-    isRare: Boolean(decision.rough),
-  };
+// GTOpen's note on stack depth compares the player's own stack with the game's. A stack nobody at the table
+// can call plays like the largest stack that can, so the note is asked about that one.
+function atStackInPlay(parsed) {
+  const stack = effectiveStack(parsed);
+  return { ...parsed, seats: parsed.seats.map((seat, index) => (index === parsed.hero ? { ...seat, stack } : seat)) };
 }
 
-function shares(mix, actions) {
-  return actions
-    .map((action, index) => ({ label: action.label, kind: action.kind, share: mix[index] ?? 0 }))
-    .filter(({ share }) => share >= MIN_SHARE_SHOWN);
+// The cost of a review is that of every decision checked so far, on any street.
+function withCost(review) {
+  return { ...review, cost: totalCost([...review.decisions, ...(review.postflop?.decisions ?? [])]) };
 }
 
 // Why the walk down the solved game stopped before the hand's preflop play did.

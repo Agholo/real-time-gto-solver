@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createGtopenClient, ReviewServerError } from '../panel/poker/review/gtopen-client.js';
+import { closestGame, createGameLibrary, effectiveStack, KEPT_GAME } from '../panel/poker/review/game-library.js';
 import { createHandReviewer, handAwaitingReview, summariseReviews } from '../panel/poker/review/review.js';
 import { createPokerTracker } from '../panel/poker/tracker.js';
 
@@ -31,6 +32,18 @@ function playHand(tracker, { finish = true, dealtIn = true } = {}) {
   received(tracker, { name: 'game_end', all_folded: 1, wins: [{ each_value: 3500, winners: [{ id: HERO, cash: 101000 }] }] });
 }
 
+/** Heads-up: Hero raises to 2.5 bb, Anna calls. On the flop Anna checks, Hero bets 1.65 bb and Anna folds. */
+function playFlopHand(tracker) {
+  playHand(tracker, { finish: false });
+  received(tracker, move(ANNA, 4, 97500, { add_coins: 1500, total_coins: 2500 }));
+  received(tracker, { name: 'game_round_finished', round: 1, pot_info: [{ id: 0, cash: 5000 }] });
+  received(tracker, { name: 'game_round_started', round: 2, table_cards: [10, 20, 30] });
+  received(tracker, move(ANNA, 2, 97500));
+  received(tracker, move(HERO, 8, 95850, { add_coins: 1650, total_coins: 1650 }));
+  received(tracker, move(ANNA, 1, 97500));
+  received(tracker, { name: 'game_end', all_folded: 1, wins: [{ each_value: 6650, winners: [{ id: HERO, cash: 102500 }] }] });
+}
+
 const perClass = (values) => values.flatMap((value) => new Array(CLASSES).fill(value));
 const ACTIONS = [
   { label: 'Fold', kind: 'fold', to: 0, freq: 0.1 },
@@ -54,16 +67,72 @@ const NODES = {
   '': actionNode(0, 'SB', [0.1, 0.89, 0.01]),
   2: actionNode(1, 'BB', [0.6, 0.3, 0.1]),
   '2,0': { kind: 'terminal', live: [true, false] },
+  // Anna calls the raise: a flop with two players, which GTOpen can hand on to a flop solve.
+  '2,1': { kind: 'flop', live: [true, true], exportable: true, reaches_all: [new Array(CLASSES).fill(1), new Array(CLASSES).fill(1)] },
 };
 const VALUES = { '': { evs: perClass([0, 0.3, 0.2]) } };
+const FLOP_SETUP = { range_oop: 'AA,KK,AKs', range_ip: 'AKo,QQ,JJ', pot_bb: 5, eff_stack_bb: 97.5, rake_pct: 0, rake_cap: 0 };
+/** GTOpen's answer for the flop of `playFlopHand`: the solve mostly checks these cards back. */
+const FLOP_ANSWER = {
+  ok: true,
+  exploit_pct: 0.9,
+  decisions: [
+    {
+      street: 0,
+      actions: [{ label: 'Check', kind: 'check', amount: 0 }, { label: 'Bet 1.65', kind: 'bet', amount: 1.65 }],
+      freqs: [0.4, 0.6],
+      mine: [0.98, 0.02],
+      held: 1,
+      chosen: 1,
+      evs: [3, 2.5],
+      loss: 0.5,
+      aside: false,
+    },
+  ],
+  cut: null,
+};
 
-function fakeClient({ game = SOLVED_GAME, gameError = null } = {}) {
+function fakeClient({ game = SOLVED_GAME, gameError = null, flopAnswer = FLOP_ANSWER, startError = null, saved = {} } = {}) {
   const calls = [];
+  let flopJobs = [];
+  // Saved preflop games by name, newest first, as GTOpen lists them.
+  const savedGames = new Map(Object.entries(saved));
+  let openGame = game;
   return {
     calls,
+    savedGames: async () => [...savedGames.keys()],
+    saveOpenGame: async (name) => {
+      calls.push(`save ${name}`);
+      savedGames.set(name, openGame);
+    },
+    openSavedGame: async (name) => {
+      calls.push(`open ${name}`);
+      openGame = savedGames.get(name);
+      return openGame;
+    },
+    flopJobs: () => flopJobs,
+    stopFlopCheck: async () => {
+      calls.push('stop');
+      // A stopped check answers for none of the flops it had not reached.
+      flopJobs = [];
+    },
+    flopSetup: async (path) => {
+      calls.push(`setup ${path.join(',')}`);
+      return FLOP_SETUP;
+    },
+    dropFlopChecks: async (name) => {
+      calls.push(`drop ${name}`);
+    },
+    startFlopCheck: async (name, jobs, limits) => {
+      calls.push(`start ${name} to ${limits.target}% in ${limits.max_iterations} rounds`);
+      if (startError) throw startError;
+      flopJobs = jobs;
+    },
+    flopCheckStatus: async () => ({ running: false, name: 'WS Inspector review', done: flopJobs.length, total: flopJobs.length, error: '' }),
+    flopCheckResults: async () => ({ results: Object.fromEntries(flopJobs.map((job) => [job.id, flopAnswer])) }),
     game: async () => {
       if (gameError) throw gameError;
-      return game;
+      return openGame;
     },
     node: async (path) => {
       calls.push(`node ${path.join(',')}`);
@@ -97,6 +166,7 @@ test('reviews the player’s preflop decision in a finished hand', async () => {
   assert.deepEqual(
     { ...decision, cost: Math.round(decision.cost * 100) / 100 },
     {
+      street: 'Preflop',
       position: 'SB',
       played: 'Raise 2.5',
       solverMix: [
@@ -227,6 +297,207 @@ test('handAwaitingReview leaves out a hand the player only watched', () => {
   assert.equal(handAwaitingReview(tracker.getHands(), () => undefined), null);
 });
 
+const noWait = async () => {};
+
+test('with the flop included, a hand that saw one waits for GTOpen and then gets its later decisions', async () => {
+  const tracker = createPokerTracker();
+  playFlopHand(tracker);
+  const [hand] = tracker.getHands();
+  const client = fakeClient();
+  const reviewer = createHandReviewer(client);
+
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true });
+  assert.equal(reviewer.get(hand).postflop.status, 'queued');
+  assert.equal(reviewer.hasQueuedFlops(tracker.getHands()), true);
+  assert.equal(reviewer.get(hand).decisions.length, 1);
+
+  const reviewedHands = [];
+  const answered = await reviewer.reviewFlops(tracker.getHands(), { wait: noWait, onReviewed: (reviewedHand) => reviewedHands.push(reviewedHand) });
+  const review = reviewer.get(hand);
+  assert.equal(answered, 1);
+  assert.deepEqual(reviewedHands, [hand]);
+  assert.equal(reviewer.hasQueuedFlops(tracker.getHands()), false);
+  assert.deepEqual(review.postflop, {
+    status: 'reviewed',
+    decisions: [
+      {
+        street: 'Flop',
+        position: 'SB',
+        played: 'Bet 1.65',
+        solverMix: [
+          { label: 'Check', kind: 'check', share: 0.98 },
+          { label: 'Bet 1.65', kind: 'bet', share: 0.02 },
+        ],
+        best: 'Check',
+        cost: 0.5,
+        isCounted: true,
+        isRare: false,
+      },
+    ],
+    stoppedBecause: null,
+    accuracy: 0.9,
+  });
+  // The hand's cost now counts the flop too: 0.1 bb before it and 0.5 bb on it.
+  assert.equal(Math.round(review.cost * 100) / 100, 0.6);
+});
+
+test('the flop job tells GTOpen the board, the two ranges, the pot and the hand’s own steps', async () => {
+  const tracker = createPokerTracker();
+  playFlopHand(tracker);
+  const client = fakeClient();
+  const reviewer = createHandReviewer(client);
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true });
+  await reviewer.reviewFlops(tracker.getHands(), { wait: noWait });
+
+  const [job] = client.flopJobs();
+  assert.deepEqual(Object.keys(job).sort(), ['combo', 'hero', 'id', 'spot', 'steps']);
+  assert.equal(job.spot.board, 'Qs9c6d');
+  assert.equal(job.spot.starting_pot, 5);
+  assert.equal(job.spot.effective_stack, 97.5);
+  assert.deepEqual(job.spot.positions, ['BB', 'SB']);
+  assert.equal(job.hero, 1);
+  assert.deepEqual(job.steps, [
+    { kind: 'action', who: 0, action: 'check' },
+    { kind: 'action', who: 1, action: 'bet', to: 1.65 },
+  ]);
+  assert.deepEqual(client.calls.filter((call) => /^(setup|drop|start)/.test(call)), [
+    'setup 2,1',
+    'drop WS Inspector review',
+    'start WS Inspector review to 1% in 100 rounds',
+  ]);
+});
+
+test('without the flop included, nothing after the flop is asked', async () => {
+  const tracker = createPokerTracker();
+  playFlopHand(tracker);
+  const client = fakeClient();
+  const { reviewer } = await reviewed(client, tracker);
+  assert.equal(reviewer.get(tracker.getHands()[0]).postflop, null);
+  assert.equal(reviewer.hasQueuedFlops(tracker.getHands()), false);
+  assert.equal(await reviewer.reviewFlops(tracker.getHands(), { wait: noWait }), 0);
+  assert.deepEqual(client.calls.filter((call) => /^(setup|drop|start)/.test(call)), []);
+});
+
+test('a hand that ended before the flop has nothing to wait for', async () => {
+  const tracker = createPokerTracker();
+  playHand(tracker);
+  const reviewer = createHandReviewer(fakeClient());
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true });
+  assert.equal(reviewer.get(tracker.getHands()[0]).postflop, null);
+});
+
+test('a flop GTOpen cannot solve says why, and one it stops short on says where', async () => {
+  const flopReviewOf = async (flopAnswer) => {
+    const tracker = createPokerTracker();
+    playFlopHand(tracker);
+    const reviewer = createHandReviewer(fakeClient({ flopAnswer }));
+    await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true });
+    await reviewer.reviewFlops(tracker.getHands(), { wait: noWait });
+    return reviewer.get(tracker.getHands()[0]).postflop;
+  };
+
+  assert.deepEqual(await flopReviewOf({ ok: false, error: 'the tree needs more memory than this PC has' }), {
+    status: 'failed',
+    reason: 'the tree needs more memory than this PC has',
+  });
+  const cutShort = await flopReviewOf({ ...FLOP_ANSWER, decisions: [], cut: { street: 0, who: 'other', action: 'Bet 4', freq: 0.02 } });
+  assert.equal(cutShort.stoppedBecause, 'the other player’s bet 4 on the flop is one the solve makes 2% of the time, so nothing after it is solved');
+});
+
+test('when GTOpen will not start the flop check, the hands keep waiting', async () => {
+  const tracker = createPokerTracker();
+  playFlopHand(tracker);
+  const reviewer = createHandReviewer(fakeClient({ startError: new ReviewServerError('Hands are being checked already.', 409) }));
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true });
+  await assert.rejects(reviewer.reviewFlops(tracker.getHands(), { wait: noWait }), /being checked already/);
+  assert.equal(reviewer.hasQueuedFlops(tracker.getHands()), true);
+});
+
+test('stopping gives up on the hands that waited, and a check that ends with no answer changes nothing', async () => {
+  const tracker = createPokerTracker();
+  playFlopHand(tracker);
+  const [hand] = tracker.getHands();
+  const client = fakeClient();
+  const reviewer = createHandReviewer(client);
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true });
+
+  // The stop arrives while GTOpen is still solving: the first status poll happens after it.
+  const stopDuringWait = async () => {
+    assert.deepEqual(await reviewer.stopFlops(tracker.getHands()), [hand]);
+  };
+  assert.equal(await reviewer.reviewFlops(tracker.getHands(), { wait: stopDuringWait }), 0);
+  assert.equal(client.calls.at(-1), 'stop');
+  assert.deepEqual(reviewer.get(hand).postflop, { status: 'skipped', reason: 'the flop solve was stopped' });
+  assert.equal(reviewer.hasQueuedFlops(tracker.getHands()), false);
+  // The preflop part of the review stays.
+  assert.equal(reviewer.get(hand).decisions.length, 1);
+});
+
+const gameAt = (stack, positions = ['SB', 'BB']) => ({ state: 'stopped', iteration: 400, config: { ...SOLVED_GAME.config, positions, stack } });
+const seatsOf = (...stacks) => ({ hero: 0, seats: stacks.map((stack) => ({ stack })) });
+
+test('the stack in play is the player’s own, or the largest other one when that is smaller', () => {
+  assert.equal(effectiveStack(seatsOf(300, 100, 80)), 100);
+  assert.equal(effectiveStack(seatsOf(60, 100, 250)), 60);
+  assert.equal(effectiveStack(seatsOf(120, 120)), 120);
+});
+
+test('closestGame goes by the ratio of the stacks and leaves out games with too few seats', () => {
+  const games = [100, 200, 300].map((stack) => ({ name: `${stack} bb`, ...gameAt(stack) }));
+  const nameFor = (stack, players = 2) => closestGame(games, stack, players)?.name ?? null;
+  assert.equal(nameFor(95), '100 bb');
+  // 150 is a ratio of 1.5 from 100 and 1.33 from 200.
+  assert.equal(nameFor(150), '200 bb');
+  assert.equal(nameFor(900), '300 bb');
+  assert.equal(nameFor(100, 3), null);
+  const sixSeats = { name: 'six seats', ...gameAt(40, ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB']) };
+  assert.equal(closestGame([...games, sixSeats], 100, 3).name, 'six seats');
+});
+
+test('the library keeps the open game before it opens a saved one, and opens each saved game once', async () => {
+  const client = fakeClient({ saved: { Deep: gameAt(300), Unsolved: { ...gameAt(50), iteration: 0 } } });
+  const library = createGameLibrary(client);
+
+  const games = await library.read(await client.game());
+  assert.deepEqual(games.map((game) => [game.name, game.config.stack]), [[KEPT_GAME, 100], ['Deep', 300]]);
+  assert.deepEqual(client.calls, [`save ${KEPT_GAME}`, 'open Deep', 'open Unsolved']);
+
+  // The last saved game read is the one open now, so going back to the first means opening it.
+  await library.use(games[0]);
+  await library.use(games[0]);
+  assert.deepEqual(client.calls.slice(3), [`open ${KEPT_GAME}`]);
+
+  // Nothing changed in GTOpen since: a second read saves and opens nothing.
+  await library.read(await client.game());
+  assert.equal(client.calls.length, 4);
+});
+
+test('with stack depth matched, a hand is checked in the closest solved game and says which', async () => {
+  const tracker = createPokerTracker();
+  playHand(tracker);
+  const [hand] = tracker.getHands();
+  // Both players sit with 100 bb, and the game open in GTOpen is solved at 300 bb.
+  const client = fakeClient({ game: gameAt(300), saved: { 'NL 100': gameAt(100) } });
+  const reviewer = createHandReviewer(client);
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { matchDepth: true });
+
+  const review = reviewer.get(hand);
+  assert.deepEqual(review.game, { name: 'NL 100', stack: 100 });
+  assert.deepEqual(review.notes, []);
+  assert.deepEqual(client.calls.filter((call) => /^(save|open)/.test(call)), [`save ${KEPT_GAME}`, 'open NL 100']);
+});
+
+test('without stack depth matched, the open game is used, nothing is saved or opened, and the gap is noted', async () => {
+  const tracker = createPokerTracker();
+  playHand(tracker);
+  const client = fakeClient({ game: gameAt(300), saved: { 'NL 100': gameAt(100) } });
+  const { reviewer } = await reviewed(client, tracker);
+  const review = reviewer.get(tracker.getHands()[0]);
+  assert.equal(review.game, null);
+  assert.deepEqual(review.notes, ['you had 100 bb, the game is solved at 300 bb']);
+  assert.deepEqual(client.calls.filter((call) => /^(save|open)/.test(call)), []);
+});
+
 const jsonResponse = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => String(body) });
 
 test('the client calls GTOpen’s preflop endpoints on the local address', async () => {
@@ -239,10 +510,28 @@ test('the client calls GTOpen’s preflop endpoints on the local address', async
   await client.game();
   await client.node([2, 0]);
   await client.actionEvs([]);
+  await client.flopSetup([2, 1]);
+  await client.startFlopCheck('Session', [{ id: 'a' }], { target: 1, max_iterations: 150 });
+  await client.flopCheckStatus();
+  await client.flopCheckResults('Session');
+  await client.dropFlopChecks('Session');
+  await client.stopFlopCheck();
+  await client.savedGames();
+  await client.saveOpenGame('Kept');
+  await client.openSavedGame('Kept');
   assert.deepEqual(requests, [
     ['GET', 'http://127.0.0.1:3737/api/preflop/session', null],
     ['POST', 'http://127.0.0.1:3737/api/preflop/node', '{"path":[2,0]}'],
     ['POST', 'http://127.0.0.1:3737/api/preflop/action-evs', '{"path":[]}'],
+    ['POST', 'http://127.0.0.1:3737/api/preflop/export', '{"path":[2,1]}'],
+    ['POST', 'http://127.0.0.1:3737/api/hands/run', '{"name":"Session","jobs":[{"id":"a"}],"target":1,"max_iterations":150}'],
+    ['GET', 'http://127.0.0.1:3737/api/hands/status', null],
+    ['POST', 'http://127.0.0.1:3737/api/hands/get', '{"name":"Session","results_only":true}'],
+    ['POST', 'http://127.0.0.1:3737/api/hands/delete', '{"name":"Session"}'],
+    ['POST', 'http://127.0.0.1:3737/api/hands/stop', null],
+    ['GET', 'http://127.0.0.1:3737/api/preflop/saves', null],
+    ['POST', 'http://127.0.0.1:3737/api/preflop/save', '{"name":"Kept"}'],
+    ['POST', 'http://127.0.0.1:3737/api/preflop/load', '{"name":"Kept"}'],
   ]);
 });
 

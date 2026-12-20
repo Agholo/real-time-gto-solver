@@ -86,8 +86,8 @@ After the flop it checks hands that two players took to the flop.
 
 ### Review inside the panel
 
-With GTOpen running on this computer, **Review with GTOpen** checks your preflop play without leaving the
-panel. The **GTOpen review** block near the top of the Poker view holds the controls and the result:
+With GTOpen running on this computer, **Review with GTOpen** checks your play without leaving the panel:
+before the flop always, and on the flop, turn and river when you ask for it. The **GTOpen review** block near the top of the Poker view holds the controls and the result:
 
 - the latest reviewed hand in full: your cards, the play you made, and a bar of how the solve plays those
   cards (fold, call and raise each have a colour, and the legend under the bar repeats every share and marks
@@ -109,14 +109,50 @@ Tick **Review each hand when it ends** to skip the button: every hand you were d
 soon as it is over, and the result appears under it. The choice is remembered. If GTOpen cannot be reached,
 the note above the hands says so and the next hand that ends tries again, along with the hands still waiting.
 
+Tick **Include flop, turn and river** to check your play after the flop too. GTOpen has no ready solve for
+that, so each hand that two players took to the flop gets its own flop solve, the way GTOpen's My Hands page
+does it:
+
+- The preflop result shows at once. The hand then says it is waiting, and the later decisions are added,
+  street by street, when GTOpen has solved its flop. One flop is solved at a time.
+- It is slow. Each hand is a full flop solve, on the processor unless GTOpen has an NVIDIA card to use, so
+  results trail behind play. To keep up, the panel asks for a rougher solve than GTOpen's own check: it stops
+  within 1% of the pot or after 100 rounds, whichever comes first, and each hand says how close its flop
+  got ("solved to within 0.6% of the pot"). Costs smaller than that mean little. On an M1 Max without a
+  graphics card, a short-stacked pot took 12 seconds and a deep single-raised pot about 3 seconds a round,
+  so up to 5 minutes.
+- **Stop flop solve** appears while a flop is being solved. It stops the solve, and the hands that waited
+  for it stay checked before the flop only.
+- It is not read-only: GTOpen solves and keeps the answers in its `saves/hands` folder under the name
+  `WS Inspector review`. A new panel drops the answers of the one before.
+- While it runs, GTOpen's own My Hands check and its reports have to wait, and it waits for them.
+- A hand is checked after the flop only when exactly two players saw the flop and you had a decision
+  there. Otherwise the hand says why not.
+- It applies to hands reviewed after the box is ticked.
+
+Tick **Match stack depth** when your stack is far from the depth your game is solved at (the note "you had
+300 bb, the game is solved at 100 bb"). Each hand is then checked in the solved game whose stack is closest
+to the stack in play, chosen among the game open in GTOpen and the preflop games saved there:
+
+- Solve and save one game per depth you play in GTOpen's Preflop Lab first, for example 50, 100, 200 and
+  300 bb. Any names will do; the panel reads each game's stack itself.
+- The stack in play is your own, or the largest other stack at the table when that is smaller: chips nobody
+  can call do not change how the hand should be played. The depth note goes by the same number.
+- A hand checked in a saved game says which one.
+- It changes what is open in GTOpen. Reading a saved game means opening it in the Preflop Lab, in place of
+  the game that is open, and the panel leaves the last one it used open. The game you had open is first
+  saved as `WS Inspector open game`, so it is not lost and stays one of the choices.
+- It applies to hands reviewed after the box is ticked.
+
 What it needs and what it does not do:
 
 - A game must be built and solved in GTOpen's **Preflop Lab** first, and no solve may be running. The review
   is only as good as that solve; a game stopped after a few iterations gives rough answers.
 - A hand with fewer players than the game has seats is checked from the later seats, as GTOpen does.
-- It only reads from GTOpen (`/api/preflop/session`, `/api/preflop/node`, `/api/preflop/action-evs`). It
-  builds, solves and saves nothing there.
-- It covers play before the flop. For the flop onwards, use **Export for review** and GTOpen's My Hands page.
+- Before the flop it only reads from GTOpen (`/api/preflop/session`, `/api/preflop/node`,
+  `/api/preflop/action-evs`) and builds, solves and saves nothing there. With the flop included it also
+  calls `/api/preflop/export` and `/api/hands/run`, `status`, `get`, `stop` and `delete`. With stack depth
+  matched it also calls `/api/preflop/saves`, `save` and `load`.
 - Hands in progress are never sent. This is a review for after the hand.
 
 The server address is `http://127.0.0.1:3737`, GTOpen's default; the extension has permission for that

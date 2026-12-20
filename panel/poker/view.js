@@ -8,15 +8,14 @@ import { renderNetChart } from './chart.js';
 import { formatChips, formatSignedChips } from './format.js';
 import { toHandHistory } from './hand-history.js';
 import { createPlayersTable } from './players-table.js';
+import { createReviewControls } from './review/review-controls.js';
 import { renderHandReview, renderReviewPanel } from './review/review-view.js';
-import { handAwaitingReview, summariseReviews } from './review/review.js';
 import { computePlayerStats } from './stats.js';
 
 const MAX_HANDS_SHOWN = 200;
 const STREET_NAME = { 1: 'Preflop', 2: 'Flop', 3: 'Turn', 4: 'River', 5: 'Showdown' };
 const STATUS_LABEL = { watching: 'Watching', playing: 'In progress', unknown: 'Result unknown' };
 const EMPTY_TEXT = 'No hands yet. A hand appears here once its first deal is captured.';
-const AUTO_REVIEW_KEY = 'ws-inspector.auto-review';
 
 /**
  * @param {HTMLElement} container
@@ -28,12 +27,14 @@ export function createPokerView(container, tracker, reviewer) {
   let rowCache = new WeakMap();
   let cachedIdentity = tracker.getIdentityVersion();
   let exportNote = '';
-  let reviewNote = '';
-  let isReviewing = false;
-  let isAutoReview = readAutoReview();
-  // The hand the latest automatic review was started for. A review that fails (GTOpen closed, say) is tried
-  // again when the next hand ends, not on every table message.
-  let autoReviewedHand = null;
+  const reviewControls = createReviewControls({
+    tracker,
+    reviewer,
+    onChange: (hand) => {
+      if (hand) rowCache.delete(hand);
+      render();
+    },
+  });
 
   function nameOf(playerId) {
     if (tracker.isHero(playerId)) return 'You';
@@ -64,8 +65,8 @@ export function createPokerView(container, tracker, reviewer) {
       renderReviewPanel({
         hands,
         reviewOf: reviewer.get,
-        note: reviewNote,
-        controls: [renderAutoReviewToggle(), renderReviewButton()],
+        note: reviewControls.getNote(),
+        controls: reviewControls.render(),
       }),
       ...renderChartSection(summary.series),
       ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
@@ -87,64 +88,6 @@ export function createPokerView(container, tracker, reviewer) {
       ...(exportNote ? [el('p', { class: 'note', role: 'status', text: exportNote })] : []),
       ...rows,
     ]);
-  }
-
-  function renderReviewButton() {
-    const button = el('button', {
-      type: 'button',
-      class: 'export-hands',
-      text: isReviewing ? 'Reviewing…' : 'Review with GTOpen',
-      title: 'Check your preflop play in finished hands against the game solved in GTOpen on this computer',
-    });
-    button.disabled = isReviewing;
-    button.addEventListener('click', reviewHands);
-    return button;
-  }
-
-  async function reviewHands() {
-    if (isReviewing) return;
-    isReviewing = true;
-    reviewNote = 'Asking GTOpen…';
-    render();
-    try {
-      const reviewedNow = await reviewer.reviewAll(tracker.getHands(), tracker.isHero, (done, total, hand) => {
-        rowCache.delete(hand);
-        reviewNote = `Reviewed ${done} of ${total} hands…`;
-        render();
-      });
-      reviewNote = describeOutcome(reviewedNow, summariseReviews(tracker.getHands(), reviewer.get).reviewed);
-    } catch (error) {
-      reviewNote = error.message;
-    }
-    isReviewing = false;
-    render();
-    // A hand that ended while this review ran is still waiting.
-    reviewEndedHand();
-  }
-
-  function renderAutoReviewToggle() {
-    const input = el('input', { type: 'checkbox' });
-    input.checked = isAutoReview;
-    input.addEventListener('change', () => {
-      isAutoReview = input.checked;
-      saveAutoReview(isAutoReview);
-      autoReviewedHand = null;
-      reviewEndedHand();
-    });
-    return el(
-      'label',
-      { class: 'check', title: 'Check each hand you were dealt into against GTOpen as soon as the hand is over' },
-      [input, ' Review each hand when it ends'],
-    );
-  }
-
-  // Starts a review once per finished hand. A hand still being played is never the one picked.
-  function reviewEndedHand() {
-    if (!isAutoReview || isReviewing) return;
-    const hand = handAwaitingReview(tracker.getHands(), reviewer.get);
-    if (!hand || hand === autoReviewedHand) return;
-    autoReviewedHand = hand;
-    reviewHands();
   }
 
   function renderExportButton() {
@@ -258,31 +201,8 @@ export function createPokerView(container, tracker, reviewer) {
   return {
     render,
     /** Call when the tracker's hands have changed, whether or not the view is showing. */
-    handsChanged: reviewEndedHand,
+    handsChanged: reviewControls.handsChanged,
   };
-}
-
-// Storage can be blocked, in a private window for one; the choice then lasts until the panel closes.
-function readAutoReview() {
-  try {
-    return localStorage.getItem(AUTO_REVIEW_KEY) === 'on';
-  } catch {
-    return false;
-  }
-}
-
-function saveAutoReview(isOn) {
-  try {
-    localStorage.setItem(AUTO_REVIEW_KEY, isOn ? 'on' : 'off');
-  } catch {
-    // Nothing to do: the choice still holds for this panel.
-  }
-}
-
-// The review panel shows the totals, so the note only speaks up when a review added nothing.
-function describeOutcome(reviewedNow, reviewedInAll) {
-  if (reviewedInAll === 0) return 'No finished hands could be reviewed.';
-  return reviewedNow === 0 ? 'Every finished hand was already reviewed.' : '';
 }
 
 function hasContent(street) {

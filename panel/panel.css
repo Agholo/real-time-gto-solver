@@ -920,6 +920,10 @@ th[aria-sort='descending'] .sort::after {
   list-style: none;
 }
 
+.gto-latest > .note {
+  margin: 8px 0 0;
+}
+
 .gto-decision + .gto-decision {
   margin-top: 12px;
   padding-top: 12px;
