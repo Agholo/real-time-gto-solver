@@ -1,0 +1,168 @@
+# WS Inspector
+
+A Chrome DevTools extension that shows WebSocket connections and frames live: every socket the page
+opens, each frame sent and received, with filtering and decoded payloads.
+
+## Install
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Choose **Load unpacked** and select this folder.
+3. Open DevTools on any page and pick the **WebSockets** panel (it may be under the `»` overflow).
+
+The toolbar icon only opens a reminder of these steps; the tool itself lives in DevTools.
+
+Needs Chrome 125 or newer. There is no build step; after editing a file, press the reload icon on the
+extension's card and reopen DevTools.
+
+## Use
+
+- Recording starts when the panel is first opened. Chrome shows a "WS Inspector started debugging this
+  browser" banner while it records; cancelling the banner stops the recording.
+- A socket that was already open only shows frames from that moment on, without its URL. Press
+  **Reload page** to capture it from the handshake.
+- **Filter** matches the payload: plain text is a case-insensitive substring, `/pattern/flags` is a regular
+  expression. The dropdown limits frames to sent, received, or errors, and clicking a connection limits them
+  to that socket.
+- Select a frame (click, or arrow keys in the list) to see it decoded:
+  - JSON as a collapsible tree, including Socket.IO / Engine.IO packets such as `42["event",{…}]`
+  - binary frames that wrap JSON behind a short header as that JSON, with the header as a hex dump
+  - other binary frames as a hex dump, with a UTF-8 reading underneath
+  - anything else as raw text
+- The list follows new frames while it is scrolled to the bottom.
+- **Preserve log** keeps frames across navigations. **Export JSON** saves everything captured, and
+  **Import JSON** opens such a file again (it stops recording and replaces the log).
+- An export holds every payload as sent, including login tokens. Treat the file like a password and do not
+  share it.
+- The log keeps the latest 50,000 frames and drops the oldest beyond that.
+
+## Poker view
+
+When the traffic is a World Poker Club table (`crazypanda.games`), a **Frames / Poker** switch appears in the
+toolbar. The Poker view rebuilds the game from the table's messages:
+
+- totals for the session: net chips, hands played, hands won, biggest pot
+- a line chart of your net chips after each hand
+- a **Players this session** table with one row per player: hands, VPIP (hands where they chose to put chips
+  in before the flop), PFR (hands raised before the flop), aggression (share of their actions that were a bet
+  or raise), flops seen, showdowns, hands won, net chips and the stack they have at the table now. Click a
+  column heading to sort. A player who
+  leaves and rejoins keeps one row. The session runs from when recording started until **Clear**.
+- a hand history, newest first: your cards, the board, each player's stack when the hand began, every action
+  street by street, the winner and any cards shown at showdown
+
+It shows only what the game table itself shows you. The server also sends a strength rating for every
+player's hand when a hand ends, folded hands included; the view does not read it.
+
+Two things are inferred rather than confirmed, both in `panel/poker/cards.js`:
+
+- the suit order. The traffic proves which cards share a suit but never names the suits, so compare one hand
+  with the table and reorder `SUITS` if they are swapped.
+- hand names above a full house, which follow the standard ranking.
+
+A hand that was already running when recording started is skipped.
+
+### Reviewing hands in a solver
+
+**Export for review**, above the hand history, saves your finished hands as PokerStars-style hand history
+text. That is the format study tools read, so a session can be checked against a solver after it is over.
+
+- Only hands that have ended and that you were dealt into are written. Hands in progress never are.
+- Players are written as `Hero`, `Player1`, `Player2`, ...; nobody else's name goes into the file.
+- Seats are numbered from the small blind, worked out from the order of play.
+- Amounts are in chips, as the game sends them. The pot a winner collects is before rake.
+
+The export is checked against the hand-history reader of [GTOpen](https://github.com/MatthewPDingle/GTOpen),
+an open-source solver that runs on your own machine. To review a session there:
+
+1. Install [Rust](https://www.rust-lang.org/tools/install) 1.98 or newer and Git.
+2. `git clone https://github.com/MatthewPDingle/GTOpen` (about 1 GB), then run `./start.sh` in that folder.
+   On a Mac it builds for the CPU; GPU solving needs an NVIDIA card.
+3. Open `http://127.0.0.1:3737`, set up a game that matches your table in **Preflop Lab**, then drop the
+   exported file on the **My Hands** tab and press **CHECK**.
+
+GTOpen marks a hand it cannot check and says why; a hand where a joining player posted an extra blind is one.
+After the flop it checks hands that two players took to the flop.
+
+### Review inside the panel
+
+With GTOpen running on this computer, **Review with GTOpen** checks your preflop play without leaving the
+panel. The **GTOpen review** block near the top of the Poker view holds the controls and the result:
+
+- the latest reviewed hand in full: your cards, the play you made, and a bar of how the solve plays those
+  cards (fold, call and raise each have a colour, and the legend under the bar repeats every share and marks
+  your play)
+- what that hand cost, with a red edge when it cost something and a green one when it did not
+- the session's totals: hands reviewed, total cost and the costliest hand
+
+For every finished hand you were dealt into, it walks the hand down the game that is open in GTOpen's
+Preflop Lab and also shows, under the hand in the hand history:
+
+- the seat you were in and the action you took
+- how the solve plays your cards at that point, as percentages
+- what the action cost in big blinds against the best one, when it is more than noise and outside the
+  solve's own mix
+- why the check stopped early, when it did (a line the game does not have, an extra blind, and so on)
+- a note when your table was far from the solved game, such as a much deeper stack
+
+Tick **Review each hand when it ends** to skip the button: every hand you were dealt into is then checked as
+soon as it is over, and the result appears under it. The choice is remembered. If GTOpen cannot be reached,
+the note above the hands says so and the next hand that ends tries again, along with the hands still waiting.
+
+What it needs and what it does not do:
+
+- A game must be built and solved in GTOpen's **Preflop Lab** first, and no solve may be running. The review
+  is only as good as that solve; a game stopped after a few iterations gives rough answers.
+- A hand with fewer players than the game has seats is checked from the later seats, as GTOpen does.
+- It only reads from GTOpen (`/api/preflop/session`, `/api/preflop/node`, `/api/preflop/action-evs`). It
+  builds, solves and saves nothing there.
+- It covers play before the flop. For the flop onwards, use **Export for review** and GTOpen's My Hands page.
+- Hands in progress are never sent. This is a review for after the hand.
+
+The server address is `http://127.0.0.1:3737`, GTOpen's default; the extension has permission for that
+address only. The check itself is GTOpen's own code, copied into `panel/vendor/gtopen/` (Apache License 2.0,
+see the note there for the version and how to update it).
+
+## How it works
+
+```
+page ── CDP ──> background.js ── port ──> panel/
+                (chrome.debugger)         store.js       connections and frames
+                                          frame-list.js  windowed list
+                                          detail.js      payload views
+                                          poker/         hand tracker, stats, chart, hand history, export
+                                          poker/review/  post-hand review against a local GTOpen
+                                          vendor/gtopen/ GTOpen's hand-check modules, unchanged
+```
+
+- `background.js` attaches `chrome.debugger` to the inspected tab, enables the `Network` domain, and forwards
+  the `Network.webSocket*` events over a port. A DevTools panel cannot call `chrome.debugger` itself.
+- It also auto-attaches to workers and cross-origin iframes, so their sockets appear too.
+- `panel/store.js`, `panel/decode.js`, `panel/import.js` and `panel/poker/tracker.js` are DOM-free and hold
+  the logic; the rest of `panel/` renders.
+- The store returns each frame's JSON content and `panel.js` passes it to the poker tracker, which is the
+  place to add another protocol-specific view.
+
+## Develop
+
+```bash
+npm test
+```
+
+runs the unit tests for the store, the decoders, the importer and the poker tracker (Node's built-in runner,
+no dependencies).
+
+```bash
+npm run dev
+```
+
+serves the folder on port 5180. Open `http://localhost:5180/panel/panel.html` to work on the panel UI in a
+normal tab: outside the extension it uses `dev/mock-transport.js`, which replays sample traffic.
+
+## Limits
+
+- Frames are read-only. Blocking, editing, or replaying messages is not supported.
+- A socket that a worker opens in its first few milliseconds can be missed, because the worker is not paused
+  while the debugger attaches to it.
+- Only one extension can debug a tab at a time. If another one is attached, recording reports the error.
+- Compressed frames (`permessage-deflate`) are shown already inflated, as Chrome reports them, so sizes are
+  payload sizes, not bytes on the wire.

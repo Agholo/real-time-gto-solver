@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>WS Inspector</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+
+      body {
+        width: 280px;
+        margin: 0;
+        padding: 12px 14px;
+        font: 13px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 14px;
+      }
+
+      p {
+        margin: 0 0 8px;
+      }
+
+      ol {
+        margin: 0;
+        padding-left: 18px;
+      }
+
+      li + li {
+        margin-top: 4px;
+      }
+
+      kbd {
+        font: inherit;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>WS Inspector</h1>
+    <p>This tool runs inside DevTools, not from this button.</p>
+    <ol>
+      <li>
+        Open DevTools on the page: <kbd>⌥⌘I</kbd> on Mac, <kbd>F12</kbd> on Windows and Linux.
+      </li>
+      <li>Choose the <strong>WebSockets</strong> panel. It may be under the <strong>»</strong> overflow.</li>
+      <li>Press <strong>Reload page</strong> in the panel to capture sockets from their handshake.</li>
+    </ol>
+  </body>
+</html>

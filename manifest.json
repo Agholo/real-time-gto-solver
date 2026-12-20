@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "WS Inspector",
+  "version": "0.1.0",
+  "description": "Inspect WebSocket connections and frames live in a DevTools panel.",
+  "minimum_chrome_version": "125",
+  "permissions": [
+    "debugger"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:3737/*"
+  ],
+  "devtools_page": "devtools.html",
+  "action": {
+    "default_title": "WS Inspector: open DevTools and choose the WebSockets panel",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  }
+}

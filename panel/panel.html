@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WS Inspector</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <button type="button" id="record" class="record" aria-pressed="false">Record</button>
+      <button type="button" id="clear">Clear</button>
+      <button type="button" id="reload" title="Reload the inspected page to capture sockets from their handshake">
+        Reload page
+      </button>
+      <input
+        type="search"
+        id="filter"
+        class="filter"
+        placeholder="Filter payloads: text or /regex/"
+        aria-label="Filter frames by payload"
+        aria-describedby="filter-error"
+      />
+      <select id="direction" aria-label="Frame direction">
+        <option value="all">All frames</option>
+        <option value="sent">Sent</option>
+        <option value="received">Received</option>
+        <option value="error">Errors</option>
+      </select>
+      <label class="check"><input type="checkbox" id="preserve" /> Preserve log</label>
+      <button type="button" id="export">Export JSON</button>
+      <button type="button" id="import" title="Open a file saved with Export JSON. Stops recording and replaces the log.">
+        Import JSON
+      </button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden />
+      <span id="view-switch" class="view-switch" role="group" aria-label="View" hidden>
+        <button type="button" id="view-frames" aria-pressed="true">Frames</button>
+        <button type="button" id="view-poker" aria-pressed="false">Poker</button>
+      </span>
+      <span id="status" class="status" role="status"></span>
+      <span id="filter-error" class="status status-error" role="alert"></span>
+    </header>
+
+    <main class="views">
+      <div id="frames-view" class="layout">
+        <nav id="connections" class="connections" aria-label="Connections"></nav>
+
+        <section class="frames" aria-label="Frames">
+          <div class="frames-head" aria-hidden="true">
+            <span class="cell cell-direction"></span>
+            <span class="cell cell-time">Time</span>
+            <span class="cell cell-size">Size</span>
+            <span class="cell cell-preview">Payload</span>
+          </div>
+          <div id="frames-scroller" class="frames-scroller" role="listbox" tabindex="0" aria-label="Captured frames">
+            <div id="frames-spacer" class="frames-spacer">
+              <div id="frames-rows" class="frames-rows"></div>
+            </div>
+          </div>
+          <p id="empty" class="placeholder empty"></p>
+        </section>
+
+        <section id="detail" class="detail" aria-label="Frame detail"></section>
+      </div>
+
+      <div id="poker-view" class="poker" hidden></div>
+    </main>
+
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

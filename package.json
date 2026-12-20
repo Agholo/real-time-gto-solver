@@ -1,0 +1,11 @@
+{
+  "name": "ws-inspector",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome DevTools extension that inspects WebSocket connections and frames live.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "python3 -m http.server 5180"
+  }
+}

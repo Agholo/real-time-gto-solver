@@ -1,0 +1,165 @@
+// Draws GTOpen's post-hand review: the panel on top of the Poker view and the
+// short section under each hand in the hand history.
+
+import { el } from '../../dom.js';
+import { renderCard } from '../card-view.js';
+import { summariseReviews } from './review.js';
+
+const NO_REVIEWS_TEXT =
+  'No hands reviewed yet. With GTOpen running and a solved game open in its Preflop Lab, tick the box or press Review with GTOpen. Only hands that are over are checked.';
+// Colour group of an action in the strategy bar; anything else is a raise.
+const MIX_GROUP = { fold: 'fold', call: 'call', check: 'call' };
+const mixGroupOf = (kind) => MIX_GROUP[kind] ?? 'raise';
+const VERDICT_TEXT = { fine: 'No cost counted', none: 'Not reviewed' };
+
+const formatBb = (amount) => `${amount.toFixed(2)} bb`;
+const formatShare = (share) => `${Math.round(share * 100)}%`;
+const mixText = (mix) => mix.map(({ label, share }) => `${label} ${formatShare(share)}`).join(', ');
+
+/**
+ * @typedef {import('./review.js').HandReview} HandReview
+ * @typedef {import('./review.js').ReviewedDecision} ReviewedDecision
+ */
+
+/**
+ * The review panel: its controls, the latest reviewed hand in full and the session's totals.
+ * @param {{ hands: object[], reviewOf: (hand: object) => HandReview | undefined, note: string, controls: Node[] }} options
+ */
+export function renderReviewPanel({ hands, reviewOf, note, controls }) {
+  const latest = hands.findLast((hand) => reviewOf(hand));
+  const results = latest
+    ? [renderLatest(latest, reviewOf(latest)), renderTotals(summariseReviews(hands, reviewOf))]
+    : [el('p', { class: 'note', text: NO_REVIEWS_TEXT })];
+  return el('section', { class: 'gto', 'aria-label': 'GTOpen review' }, [
+    el('div', { class: 'hands-head' }, [
+      el('h2', { class: 'poker-heading', text: 'GTOpen review' }),
+      el('span', { class: 'hands-tools' }, controls),
+    ]),
+    ...(note ? [el('p', { class: 'note', role: 'status', text: note })] : []),
+    ...results,
+  ]);
+}
+
+/** @param {HandReview} review */
+function renderLatest(hand, review) {
+  const isReviewed = review.status === 'reviewed';
+  const verdict = handVerdict(review);
+  const verdictText = verdict === 'costly' ? `Cost ${formatBb(review.cost)}` : VERDICT_TEXT[verdict];
+  const body = isReviewed
+    ? [
+        el('ul', { class: 'gto-decisions' }, review.decisions.map((decision) => renderLatestDecision(decision, review.handClass))),
+        ...notesOf(review).map((text) => el('p', { class: 'note', text })),
+      ]
+    : [el('p', { class: 'note', text: `Not reviewed: ${review.reason}.` })];
+
+  return el('article', { class: 'gto-latest', 'data-verdict': verdict }, [
+    el('header', { class: 'gto-latest-head' }, [
+      el('h3', { class: 'gto-latest-title', text: `Latest reviewed hand · Hand ${hand.number}` }),
+      el('span', { class: 'gto-cards' }, [
+        ...hand.heroCards.map(renderCard),
+        ...(isReviewed ? [el('span', { class: 'label', text: review.handClass })] : []),
+      ]),
+      el('span', { class: 'gto-verdict', text: verdictText }),
+    ]),
+    ...body,
+  ]);
+}
+
+/** @returns {'costly' | 'fine' | 'none'} */
+function handVerdict(review) {
+  if (review.status !== 'reviewed') return 'none';
+  return review.cost > 0 ? 'costly' : 'fine';
+}
+
+/** @param {ReviewedDecision} decision */
+function renderLatestDecision(decision, handClass) {
+  return el('li', { class: 'gto-decision' }, [
+    el('p', { class: 'gto-line' }, [
+      el('strong', { text: decision.position }),
+      ' You played ',
+      el('strong', { text: decision.played }),
+      `. ${verdictOf(decision)}`,
+    ]),
+    decision.solverMix
+      ? renderMix(decision, handClass)
+      : el('p', { class: 'note', text: `GTOpen’s solve does not bring ${handClass} to this spot.` }),
+  ]);
+}
+
+// How the solve plays these cards, as one bar split by action with a legend that repeats every share.
+function renderMix(decision, handClass) {
+  const segments = decision.solverMix.map(({ label, kind, share }) => {
+    const segment = el('span', { class: 'mix-segment', 'data-kind': mixGroupOf(kind), title: `${label} ${formatShare(share)}` });
+    segment.style.flexGrow = String(share);
+    return segment;
+  });
+  const legend = decision.solverMix.map(({ label, kind, share }) => {
+    const isPlayed = label === decision.played;
+    return el('li', { class: isPlayed ? 'mix-item mix-played' : 'mix-item' }, [
+      el('span', { class: 'mix-swatch', 'data-kind': mixGroupOf(kind) }),
+      `${label} ${formatShare(share)}${isPlayed ? ' · your play' : ''}`,
+    ]);
+  });
+  return el('div', { class: 'mix' }, [
+    el('span', { class: 'label', text: `GTOpen with ${handClass}` }),
+    el('div', { class: 'mix-bar', role: 'img', 'aria-label': `GTOpen plays ${handClass} here: ${mixText(decision.solverMix)}` }, segments),
+    el('ul', { class: 'mix-legend' }, legend),
+  ]);
+}
+
+function renderTotals({ reviewed, cost, costliest }) {
+  const totals = [
+    ['Hands reviewed', String(reviewed)],
+    ['Total cost', formatBb(cost)],
+    ['Costliest hand', costliest ? `Hand ${costliest.hand.number} · ${formatBb(costliest.cost)}` : 'None'],
+  ];
+  return el('dl', { class: 'gto-totals' }, totals.map(([label, value]) =>
+    el('div', { class: 'gto-total' }, [el('dt', { class: 'label', text: label }), el('dd', { text: value })]),
+  ));
+}
+
+/**
+ * The review of one hand as a short section for the hand history.
+ * @param {HandReview | undefined} review
+ */
+export function renderHandReview(review) {
+  if (!review) return [];
+  if (review.status !== 'reviewed') {
+    return [el('section', { class: 'review' }, [el('p', { class: 'note', text: `Not reviewed: ${review.reason}.` })])];
+  }
+  return [
+    el('section', { class: 'review' }, [
+      el('h4', { class: 'review-title' }, [
+        `Preflop review · ${review.handClass}`,
+        el('span', { class: 'review-cost', text: `Cost ${formatBb(review.cost)}` }),
+      ]),
+      el('ul', { class: 'review-decisions' }, review.decisions.map((decision) => renderDecision(decision, review.handClass))),
+      ...notesOf(review).map((text) => el('p', { class: 'note', text })),
+    ]),
+  ];
+}
+
+function notesOf(review) {
+  return [
+    ...(review.stoppedBecause ? [`Not checked further: ${review.stoppedBecause}.`] : []),
+    ...review.notes.map((note) => `Note: ${note}.`),
+  ];
+}
+
+/** @param {ReviewedDecision} decision */
+function renderDecision(decision, handClass) {
+  const mix = decision.solverMix
+    ? `GTOpen plays ${handClass} here: ${mixText(decision.solverMix)}.`
+    : `GTOpen’s solve does not bring ${handClass} to this spot.`;
+  return el('li', { class: decision.isCounted ? 'decision decision-costly' : 'decision' }, [
+    el('strong', { text: decision.position }),
+    ` You played ${decision.played}. ${mix} ${verdictOf(decision)}`,
+  ]);
+}
+
+function verdictOf(decision) {
+  const rare = decision.isRare ? ' The solve takes this play less than 1 time in 1,000.' : '';
+  if (decision.cost === null) return `No values available for this spot.${rare}`;
+  if (!decision.isCounted) return `No cost counted.${rare}`;
+  return `Cost ${formatBb(decision.cost)}${decision.best ? `; best was ${decision.best}` : ''}.${rare}`;
+}
