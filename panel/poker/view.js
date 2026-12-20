@@ -16,6 +16,7 @@ import { decisionsOf } from './review/decision.js';
 import { findLeaks } from './review/leaks.js';
 import { renderRangeChart } from './review/range-chart-view.js';
 import { chartFor, preflopSpots } from './review/range-chart.js';
+import { describeFit, tableProfile } from './review/table-fit.js';
 import { createReviewControls } from './review/review-controls.js';
 import { describeDecision, renderHandReview, renderReviewPanel } from './review/review-view.js';
 import { computePlayerStats } from './stats.js';
@@ -96,6 +97,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     const leaks = findLeaks(hands, reviewer.get);
     const pickedLeak = leaks.find((leak) => leak.key === pickedLeakKey) ?? null;
     const spots = preflopSpots(hands, reviewer.get);
+    const table = tableProfile(hands, tracker.isHero);
     const spotKey = spots.some((spot) => spot.key === pickedSpotKey) ? pickedSpotKey : (spots[0]?.key ?? null);
     container.replaceChildren(
       renderTiles(summary),
@@ -103,6 +105,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
         hands,
         reviewOf: reviewer.get,
         note: reviewControls.getNote(),
+        tableNote: table ? describeFit(table, reviewer.getOpenGame()) : '',
         controls: reviewControls.render(),
         leaks,
         pickedLeakKey: pickedLeak?.key ?? null,

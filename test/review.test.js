@@ -765,3 +765,27 @@ test('practice asks the costly decisions again, costliest first, and grades an a
   assert.equal(gradeAnswer(preflop, 'Raise 2.5'), 'off');
   assert.equal(gradeAnswer(preflop, 'Something else'), 'off');
 });
+
+test('the table profile and whether GTOpen’s game fits it', async () => {
+  const { describeFit, tableProfile } = await import('../panel/poker/review/table-fit.js');
+  const tracker = createPokerTracker();
+  assert.equal(tableProfile(tracker.getHands(), tracker.isHero), null);
+  playHand(tracker);
+  playHand(tracker);
+  playHand(tracker, { finish: false });
+  // Two players with 100,000 chips each at blinds of 500 and 1,000.
+  const table = tableProfile(tracker.getHands(), tracker.isHero);
+  assert.deepEqual(table, { players: 2, stack: 100 });
+
+  assert.equal(describeFit(table, null), 'Your table: 2 players, about 100 bb in play. In GTOpen’s Preflop Lab, solve a 2-seat game at about 100 bb to review against.');
+  assert.match(describeFit(table, { seats: 2, stack: 100 }), /GTOpen’s game: 2 seats at 100 bb\. It fits\.$/);
+  assert.match(describeFit(table, { seats: 6, stack: 120 }), /It fits in depth; a 2-seat game would fit the table better\.$/);
+  assert.match(describeFit(table, { seats: 2, stack: 300 }), /The depth is far off: solve a 2-seat game at about 100 bb, or save one and tick Match stack depth\.$/);
+  assert.match(describeFit({ players: 6, stack: 312 }, { seats: 2, stack: 300 }), /It has too few seats: solve a 6-seat game at about 310 bb\.$/);
+
+  // After a review the reviewer knows which game was open.
+  const reviewer = createHandReviewer(fakeClient());
+  assert.equal(reviewer.getOpenGame(), null);
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero);
+  assert.deepEqual(reviewer.getOpenGame(), { seats: 2, stack: 100 });
+});

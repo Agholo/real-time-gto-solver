@@ -26,12 +26,13 @@ const MAX_LEAKS_SHOWN = 5;
  * @param {object[]} options.hands
  * @param {(hand: object) => HandReview | undefined} options.reviewOf
  * @param {string} options.note
+ * @param {string} options.tableNote whether the game solved in GTOpen fits the table; empty when unknown
  * @param {Node[]} options.controls
  * @param {import('./leaks.js').Leak[]} options.leaks costliest first
  * @param {string | null} options.pickedLeakKey the leak whose hands the hand history is showing
  * @param {(leak: import('./leaks.js').Leak) => void} options.onPickLeak
  */
-export function renderReviewPanel({ hands, reviewOf, note, controls, leaks, pickedLeakKey, onPickLeak }) {
+export function renderReviewPanel({ hands, reviewOf, note, tableNote, controls, leaks, pickedLeakKey, onPickLeak }) {
   const latest = hands.findLast((hand) => reviewOf(hand));
   const results = latest
     ? [
@@ -46,6 +47,7 @@ export function renderReviewPanel({ hands, reviewOf, note, controls, leaks, pick
       el('span', { class: 'hands-tools' }, controls),
     ]),
     ...(note ? [el('p', { class: 'note', role: 'status', text: note })] : []),
+    ...(tableNote ? [el('p', { class: 'note', text: tableNote })] : []),
     ...results,
   ]);
 }

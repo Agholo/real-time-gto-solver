@@ -43,6 +43,8 @@ export function createHandReviewer(client) {
   /** @type {WeakMap<object, HandReview>} */
   let reviews = new WeakMap();
   const library = createGameLibrary(client);
+  // The game that was open in GTOpen at the last review, for telling whether it fits the table.
+  let openGame = null;
   // Job ids are filed in one place in GTOpen, so each panel's ids start with their own stamp.
   const jobStamp = Date.now().toString(36);
   let jobCount = 0;
@@ -61,6 +63,7 @@ export function createHandReviewer(client) {
     }
     if (game.state === 'running') throw new Error(MESSAGES.solving);
     if (!(game.iteration > 0)) throw new Error(MESSAGES.unsolved);
+    openGame = { seats: game.config.positions.length, stack: game.config.stack };
     return game;
   }
 
@@ -95,6 +98,8 @@ export function createHandReviewer(client) {
   return {
     /** @returns {HandReview | undefined} */
     get: (hand) => reviews.get(hand),
+    /** @returns {{ seats: number, stack: number } | null} the game open in GTOpen when a review last read it */
+    getOpenGame: () => openGame,
     clear() {
       reviews = new WeakMap();
     },

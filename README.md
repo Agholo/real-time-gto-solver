@@ -188,6 +188,10 @@ to the stack in play, chosen among the game open in GTOpen and the preflop games
 
 What it needs and what it does not do:
 
+- The line on top of the block says what your table looks like, the usual number of players and the usual
+  stack in play, and what game to solve for it. After a review it also says whether the game open in GTOpen
+  fits: the seats, and the depth by the same margins as GTOpen's own note. It only advises; building and
+  solving the game is done in GTOpen.
 - A game must be built and solved in GTOpen's **Preflop Lab** first, and no solve may be running. The review
   is only as good as that solve; a game stopped after a few iterations gives rough answers.
 - A hand with fewer players than the game has seats is checked from the later seats, as GTOpen does.
