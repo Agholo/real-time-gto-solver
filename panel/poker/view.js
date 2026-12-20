@@ -7,7 +7,6 @@ import { handTypeName } from './cards.js';
 import { renderNetChart } from './chart.js';
 import { formatChips, formatSignedChips } from './format.js';
 import { toHandHistory } from './hand-history.js';
-import { createPlayersTable } from './players-table.js';
 import { createPractice } from './practice-view.js';
 import { practiceSpots } from './practice.js';
 import { gatherSessions } from './profile/all-sessions.js';
@@ -22,13 +21,12 @@ import { chartFor, preflopSpots } from './review/range-chart.js';
 import { describeFit, tableProfile } from './review/table-fit.js';
 import { createReviewControls } from './review/review-controls.js';
 import { describeDecision, renderHandReview, renderReviewPanel } from './review/review-view.js';
-import { computePlayerStats } from './stats.js';
 import { userKeyOf } from './tracker.js';
 
 const MAX_HANDS_SHOWN = 200;
 const STATUS_LABEL = { watching: 'Watching', playing: 'In progress', unknown: 'Result unknown' };
 const EMPTY_TEXT = 'No hands yet. A hand appears here once its first deal is captured.';
-const TABS = [['table', 'Table'], ['players', 'Players'], ['gtopen', 'GTOpen']];
+const TABS = [['table', 'Table'], ['players', 'Players'], ['gtopen', 'GTOpen'], ['history', 'History']];
 
 /**
  * @param {HTMLElement} container
@@ -89,13 +87,6 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     onChange: render,
   });
 
-  const playersTable = createPlayersTable({
-    nameOf,
-    isHero: tracker.isHero,
-    stackOf: tracker.stackOf,
-    onSortChange: render,
-  });
-
   function render() {
     if (tracker.getIdentityVersion() !== cachedIdentity) {
       rowCache = new WeakMap();
@@ -109,23 +100,20 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     const leaks = findLeaks(hands, reviewer.get);
     const pickedLeak = leaks.find((leak) => leak.key === pickedLeakKey) ?? null;
     const tabContent = {
-      table: () => renderTableTab(hands, pickedLeak),
+      table: () => renderTableTab(),
       players: () => renderPlayersTab(hands),
       gtopen: () => renderGtopenTab(hands, leaks, pickedLeak),
+      // Every hand, or only those of the leak picked in the GTOpen tab.
+      history: () => [renderHandList(pickedLeak?.hands ?? hands, pickedLeak)],
     };
     container.replaceChildren(renderTabs(), ...renderNameHint(hands), ...tabContent[activeTab]());
   }
 
-  // The table itself: the session's totals and chart, the players' basic numbers, and every hand.
-  function renderTableTab(hands, pickedLeak) {
+  // The session at a glance: its totals and the chart of the result. Players, the solver and the hands
+  // each have a tab of their own.
+  function renderTableTab() {
     const summary = tracker.getSummary();
-    const playerStats = computePlayerStats(hands);
-    return [
-      renderTiles(summary),
-      ...renderChartSection(summary.series),
-      ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
-      renderHandList(pickedLeak?.hands ?? hands, pickedLeak),
-    ];
+    return [renderTiles(summary), ...renderChartSection(summary.series)];
   }
 
   // Everything that comes from GTOpen: the review and its controls, the leaks, the preflop chart, practice.
@@ -142,12 +130,11 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
         controls: reviewControls.render(),
         leaks,
         pickedLeakKey: pickedLeak?.key ?? null,
-        // The hands of a leak are in the hand history, which is on the Table tab.
+        // The hands of a leak are in the hand history, which has its own tab.
         onPickLeak: (leak) => {
           pickedLeakKey = leak.key;
-          activeTab = 'table';
+          activeTab = 'history';
           render();
-          container.querySelector('.hands')?.scrollIntoView({ block: 'start' });
         },
       }),
       ...renderRangeChart({
@@ -194,6 +181,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
         // A player this session has not met is known by the name an earlier one saw.
         nameOf: all ? (playerId) => (tracker.isHero(playerId) || all.isHero(playerId) ? 'You' : (tracker.playerName(playerId) ?? all.nameOf(playerId) ?? nameOf(playerId))) : nameOf,
         isHero: all ? (playerId) => tracker.isHero(playerId) || all.isHero(playerId) : tracker.isHero,
+        stackOf: tracker.stackOf,
         openSections: openPlayerSections,
       }),
     ];

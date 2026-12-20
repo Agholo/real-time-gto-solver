@@ -783,39 +783,6 @@ select {
   font-weight: 400;
 }
 
-.players-table .player-hero > * {
-  font-weight: 600;
-  background: var(--bg-selected);
-}
-
-.sort {
-  width: 100%;
-  padding: 6px 10px;
-  text-align: inherit;
-  font-weight: 600;
-  color: var(--text-muted);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.sort:hover {
-  color: var(--text);
-}
-
-th[aria-sort='ascending'] .sort,
-th[aria-sort='descending'] .sort {
-  color: var(--text);
-}
-
-th[aria-sort='ascending'] .sort::after {
-  content: ' \2191';
-}
-
-th[aria-sort='descending'] .sort::after {
-  content: ' \2193';
-}
-
 .players .note {
   margin-top: 6px;
 }

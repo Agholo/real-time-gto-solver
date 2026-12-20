@@ -201,3 +201,22 @@ test('gathering sessions puts every hand in the order played and remembers names
   // With no other session, it is this session alone.
   assert.equal(gatherSessions(current.getHands(), []).sessions, 1);
 });
+
+test('a player who comes back under a new id stays one player, under the id they use now', () => {
+  const tracker = createPokerTracker();
+  playStealAndCbet(tracker);
+  // Boris leaves and sits down again: same user, new id.
+  received(tracker, { client: { id: HERO, user: {} } });
+  received(tracker, { name: 'game_started', match_id: 'M-2', players: [ANNA, HERO, '300_REJOINED'], my_cards: [1, 2], cash: 100000, sb_value: 500 });
+  received(tracker, move(ANNA, RAISE, { add_coins: 500, total_coins: 500, blind: 1 }));
+  received(tracker, move(HERO, RAISE, { add_coins: 1000, total_coins: 1000, blind: 1 }));
+  received(tracker, move('300_REJOINED', FOLD));
+  received(tracker, move(ANNA, FOLD));
+  end(tracker, HERO);
+
+  const profiles = computeProfiles(tracker.getHands());
+  assert.equal(profiles.length, 3);
+  const boris = profiles.find((profile) => profile.userKey === '300');
+  assert.deepEqual([boris.playerId, boris.hands, pair(boris.stats.vpip)], ['300_REJOINED', 2, [1, 2]]);
+  assert.deepEqual(computeProfiles([]), []);
+});

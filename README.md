@@ -45,11 +45,8 @@ toolbar. The Poker view rebuilds the game from the table's messages:
 
 - totals for the session: net chips, hands played, hands won, biggest pot
 - a line chart of your net chips after each hand
-- a **Players this session** table with one row per player: hands, VPIP (hands where they chose to put chips
-  in before the flop), PFR (hands raised before the flop), aggression (share of their actions that were a bet
-  or raise), flops seen, showdowns, hands won, net chips and the stack they have at the table now. Click a
-  column heading to sort. A player who
-  leaves and rejoins keeps one row. The session runs from when recording started until **Clear**.
+- the players, in a tab of their own (see "Players"). A player who leaves and rejoins stays one player. The
+  session runs from when recording started until **Clear**.
 - a hand history, newest first: your cards, the board, each player's stack when the hand began, every action
   street by street, the winner and any cards shown at showdown
 
@@ -78,13 +75,16 @@ the hands recorded before get the names too.
 
 ### Players
 
-The Poker view has three tabs. **Table** is the table itself: the session's totals and chart, the players'
-basic numbers and the hand history. **Players** profiles the people you play with. **GTOpen** holds
-everything that comes from the solver (see "Review inside the panel").
+The Poker view has four tabs. **Table** is the session at a glance: its totals and the chart of your
+result. **Players** profiles the people you play with. **GTOpen** holds everything that comes from the
+solver (see "Review inside the panel"). **History** is the hand history, with **Replay** and **Export for
+review**.
 
 Players shows one card per player, the one seen in
 most hands first and your own numbers last:
 
+- **The stack and the result**: the chips a seated player has in front of them now, and what they won or
+  lost over the hands counted.
 - **A type beside the name**: maniac, calling station, rock, weak-tight, loose-aggressive, tight-aggressive,
   loose-passive or tight-passive, from how many hands they play and how many of those they raise. A type
   needs 15 hands and is marked an early read until 50.
@@ -172,8 +172,8 @@ before the flop always, and on the flop, turn and river when you ask for it. The
 - the session's totals: hands reviewed, total cost and the costliest hand
 - the session's leaks: the same kind of mistake from the same seat, added up and listed costliest first,
   such as "BB: folding before the flop where the solve calls, 6 times, 3.20 bb". Click a leak to go to
-  the Table tab with the hand history narrowed to the hands it happened in; **Show all hands** there shows
-  every hand again. Open a
+  the History tab with the hand history narrowed to the hands it happened in; **Show all hands** there
+  shows every hand again. Open a
   saved session to read the leaks of an earlier one.
 
 Under it, in the same tab, **Your preflop play by starting hand** opens a 13 by 13 chart of starting hands for one
@@ -276,7 +276,7 @@ page ── CDP ──> background.js ── port ──> panel/
                                           frame-list.js  windowed list
                                           detail.js      payload views
                                           protocols/     the views beside Frames, one per protocol
-                                          poker/         hand tracker, stats, chart, hand history, export
+                                          poker/         hand tracker, chart, hand history, replay, export
                                           poker/profile/ per-player stats, types and notes
                                           poker/review/  post-hand review against a local GTOpen
                                           poker/sessions/ sessions kept between openings of DevTools

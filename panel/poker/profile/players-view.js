@@ -3,7 +3,7 @@
 
 import { el } from '../../dom.js';
 import { renderCard } from '../card-view.js';
-import { formatSignedChips } from '../format.js';
+import { formatChips, formatSignedChips } from '../format.js';
 import { classify, habitsOf, HANDS_FOR_FIRM_TYPE, MIN_HANDS_FOR_TYPE } from './player-type.js';
 import { rateOf } from './profile-stats.js';
 
@@ -31,18 +31,22 @@ const percent = (rate) => (rate === null ? '—' : `${Math.round(rate * 100)}%`)
  * @param {import('./profile-stats.js').PlayerProfile[]} options.profiles
  * @param {(playerId: string) => string} options.nameOf
  * @param {(playerId: string) => boolean} options.isHero
+ * @param {(playerId: string) => number | null} options.stackOf chips in front of a seated player, null for one
+ *   who is not at the table
  * @param {Set<string>} options.openSections the folding sections the player has opened, by key. The tab is
  *   drawn again with every table message, and a section must stay as it was left; this set is updated as
  *   sections are opened and closed.
  * @returns {Node[]}
  */
-export function renderPlayers({ profiles, nameOf, isHero, openSections }) {
+export function renderPlayers({ profiles, nameOf, isHero, stackOf, openSections }) {
   if (profiles.length === 0) return [el('p', { class: 'placeholder poker-empty', text: 'No finished hands yet. Players appear here after the first one.' })];
   // The others first, the player seen in most hands on top; the player's own numbers last.
   const ordered = [...profiles.filter(({ playerId }) => !isHero(playerId)), ...profiles.filter(({ playerId }) => isHero(playerId))];
   return [
     el('p', { class: 'note', text: `A type needs ${MIN_HANDS_FOR_TYPE} hands and is an early read until ${HANDS_FOR_FIRM_TYPE}. The notes are rules of thumb for anybody with those numbers; the fewer the hands, the less they mean.` }),
-    ...ordered.map((profile) => renderPlayer(profile, nameOf(profile.playerId), isHero(profile.playerId), openSections)),
+    ...ordered.map((profile) =>
+      renderPlayer(profile, { name: nameOf(profile.playerId), isPlayer: isHero(profile.playerId), stack: stackOf(profile.playerId) }, openSections),
+    ),
   ];
 }
 
@@ -57,7 +61,7 @@ function renderSection(key, openSections, summary, content) {
   return details;
 }
 
-function renderPlayer(profile, name, isPlayer, openSections) {
+function renderPlayer(profile, { name, isPlayer, stack }, openSections) {
   const { type, confidence } = classify(profile);
   const hands = `${profile.hands} ${profile.hands === 1 ? 'hand' : 'hands'}`;
   const typeText = { none: `No type yet · ${hands}`, early: `${type?.label} · early read, ${hands}`, firm: `${type?.label} · ${hands}` }[confidence];
@@ -65,8 +69,8 @@ function renderPlayer(profile, name, isPlayer, openSections) {
     el('header', { class: 'hand-head' }, [
       el('h3', { class: 'hand-title', text: name }),
       el('span', { class: 'player-type', text: typeText }),
-      el('span', { class: 'hand-meta' }),
-      el('span', { class: 'hand-result', text: formatSignedChips(profile.net) }),
+      el('span', { class: 'hand-meta', text: stack === null ? '' : `Stack ${formatChips(stack)}` }),
+      el('span', { class: 'hand-result', title: 'Chips won or lost over the hands counted', text: formatSignedChips(profile.net) }),
     ]),
     ...renderAdvice(profile, type, isPlayer),
     renderNumbers(profile, openSections),
