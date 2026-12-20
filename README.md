@@ -129,6 +129,11 @@ in that spot is coloured by what you did most (blue fold, green call, orange rai
 how the solve plays it and a red frame when it cost you. Point at a square for the numbers, and pick
 another spot from the list; the one you were in most often comes first.
 
+**Practice** asks you your own costly decisions again, costliest first. It shows the table as it was when
+the decision came up, with your cards and the choices you had, and after you pick one it says how the solve
+plays that hand, what you did at the table and what it cost. It draws on hands that are over and already
+reviewed, in the live table or a saved session, so nothing is asked of GTOpen.
+
 For every finished hand you were dealt into, it walks the hand down the game that is open in GTOpen's
 Preflop Lab and also shows, under the hand in the hand history:
 

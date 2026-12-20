@@ -39,12 +39,7 @@ export function renderReplay({ hand, steps, index, nameOf, isHero, describeActio
         button('Close', 'Back to the hand as a list', false, onClose),
       ]),
     ]),
-    el('div', { class: 'hand-table' }, [
-      cardGroup('Your cards', hand.heroCards ?? []),
-      cardGroup('Board', step.board),
-      el('span', { class: 'card-group' }, [el('span', { class: 'label', text: 'Pot' }), formatChips(step.pot)]),
-    ]),
-    el('ul', { class: 'replay-seats' }, step.players.map((player) => renderSeat(player, step, { nameOf, isHero, describeAction }))),
+    ...renderStepTable(hand, step, { nameOf, isHero, describeAction }),
     ...renderVerdict(step, describeDecision),
     ...(step.isEnd ? [el('p', { class: 'note', text: 'The hand ends here. Close the replay to see who won.' })] : []),
   ]);
@@ -54,6 +49,24 @@ export function renderReplay({ hand, steps, index, nameOf, isHero, describeActio
     go(index + (event.key === 'ArrowRight' ? 1 : -1));
   });
   return replay;
+}
+
+/**
+ * The table at one step: the player's cards, the board, the pot, and every seat with its stack and action.
+ * @param {object} hand
+ * @param {import('./replay.js').ReplayStep} step
+ * @param {{ nameOf: Function, isHero: Function, describeAction: Function }} words
+ * @returns {Node[]}
+ */
+export function renderStepTable(hand, step, words) {
+  return [
+    el('div', { class: 'hand-table' }, [
+      cardGroup('Your cards', hand.heroCards ?? []),
+      cardGroup('Board', step.board),
+      el('span', { class: 'card-group' }, [el('span', { class: 'label', text: 'Pot' }), formatChips(step.pot)]),
+    ]),
+    el('ul', { class: 'replay-seats' }, step.players.map((player) => renderSeat(player, step, words))),
+  ];
 }
 
 function renderSeat(player, step, { nameOf, isHero, describeAction }) {

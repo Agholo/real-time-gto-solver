@@ -738,3 +738,30 @@ test('a replay walks a hand step by step and puts the review on the player’s o
   // Without a review the steps are the same, with no verdicts.
   assert.equal(replaySteps(hand, tracker.isHero).every((step) => step.decision === null), true);
 });
+
+test('practice asks the costly decisions again, costliest first, and grades an answer against the solve', async () => {
+  const { gradeAnswer, practiceSpots } = await import('../panel/poker/practice.js');
+  const tracker = createPokerTracker();
+  playHand(tracker);
+  playFlopHand(tracker);
+  const reviewer = createHandReviewer(fakeClient());
+  assert.deepEqual(practiceSpots(tracker.getHands(), tracker.isHero, reviewer.get), []);
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true });
+  await reviewer.reviewFlops(tracker.getHands(), { wait: noWait });
+
+  const spots = practiceSpots(tracker.getHands(), tracker.isHero, reviewer.get);
+  assert.deepEqual(spots.map((spot) => [spot.hand.number, spot.decision.street, spot.choices]), [
+    [2, 'Flop', ['Check', 'Bet 1.65']],
+    [1, 'Preflop', ['Fold', 'Limp 1', 'Raise 2.5']],
+    [2, 'Preflop', ['Fold', 'Limp 1', 'Raise 2.5']],
+  ]);
+  // The table is shown as it was before the player acted: Anna has checked the flop.
+  assert.deepEqual([spots[0].before.street, spots[0].before.action.kind, spots[0].before.pot], ['Flop', 'check', 5000]);
+  assert.equal(spots[0].handClass, 'AKo');
+
+  const preflop = spots[1].decision;
+  assert.equal(gradeAnswer(preflop, 'Limp 1'), 'best');
+  assert.equal(gradeAnswer(preflop, 'Fold'), 'fine');
+  assert.equal(gradeAnswer(preflop, 'Raise 2.5'), 'off');
+  assert.equal(gradeAnswer(preflop, 'Something else'), 'off');
+});

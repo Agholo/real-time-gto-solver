@@ -944,6 +944,21 @@ th[aria-sort='descending'] .sort::after {
   margin-top: 8px;
 }
 
+.practice-choices {
+  justify-content: flex-start;
+  margin: 6px 0;
+}
+
+.practice-choices button[aria-pressed='true'] {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.practice-result {
+  margin: 8px 0;
+  font-weight: 600;
+}
+
 .replay-bar {
   display: flex;
   flex-wrap: wrap;

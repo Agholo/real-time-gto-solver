@@ -96,8 +96,12 @@ function renderLatestDecision(decision, handClass) {
   ]);
 }
 
-// How the solve plays these cards, as one bar split by action with a legend that repeats every share.
-function renderMix(decision, handClass) {
+/**
+ * How the solve plays these cards, as one bar split by action with a legend that repeats every share.
+ * @param {ReviewedDecision} decision its `solverMix` must not be null
+ * @param {string} handClass
+ */
+export function renderMix(decision, handClass) {
   const segments = decision.solverMix.map(({ label, kind, share }) => {
     const segment = el('span', { class: 'mix-segment', 'data-kind': actionGroup(kind), title: `${label} ${formatShare(share)}` });
     segment.style.flexGrow = String(share);

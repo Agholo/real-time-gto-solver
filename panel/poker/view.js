@@ -8,6 +8,8 @@ import { renderNetChart } from './chart.js';
 import { formatChips, formatSignedChips } from './format.js';
 import { toHandHistory } from './hand-history.js';
 import { createPlayersTable } from './players-table.js';
+import { createPractice } from './practice-view.js';
+import { practiceSpots } from './practice.js';
 import { renderReplay } from './replay-view.js';
 import { replaySteps, STREET_OF_ROUND } from './replay.js';
 import { decisionsOf } from './review/decision.js';
@@ -66,6 +68,12 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     return tracker.playerName(playerId) ?? `Player ${playerId.split('_')[0].slice(-4)}`;
   }
 
+  const practice = createPractice({
+    getSpots: () => practiceSpots(tracker.getHands(), tracker.isHero, reviewer.get),
+    words: { nameOf, isHero: tracker.isHero, describeAction },
+    onChange: render,
+  });
+
   const playersTable = createPlayersTable({
     nameOf,
     isHero: tracker.isHero,
@@ -113,6 +121,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
           render();
         },
       }).map(keepOpen),
+      ...practice.render(),
       ...renderChartSection(summary.series),
       ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
       renderHandList(pickedLeak?.hands ?? hands, pickedLeak),
