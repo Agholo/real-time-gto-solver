@@ -7,31 +7,71 @@ import { handTypeName } from './cards.js';
 import { renderNetChart } from './chart.js';
 import { formatChips, formatSignedChips } from './format.js';
 import { toHandHistory } from './hand-history.js';
-import { createPlayersTable } from './players-table.js';
+import { createPractice } from './practice-view.js';
+import { practiceSpots } from './practice.js';
+import { gatherSessions } from './profile/all-sessions.js';
+import { renderPlayers } from './profile/players-view.js';
+import { computeProfiles } from './profile/profile-stats.js';
+import { renderReplay } from './replay-view.js';
+import { replaySteps, STREET_OF_ROUND } from './replay.js';
+import { decisionsOf } from './review/decision.js';
+import { findLeaks } from './review/leaks.js';
+import { renderRangeChart } from './review/range-chart-view.js';
+import { chartFor, preflopSpots } from './review/range-chart.js';
+import { describeFit, tableProfile } from './review/table-fit.js';
 import { createReviewControls } from './review/review-controls.js';
-import { renderHandReview, renderReviewPanel } from './review/review-view.js';
-import { computePlayerStats } from './stats.js';
+import { describeDecision, renderHandReview, renderReviewPanel } from './review/review-view.js';
+import { userKeyOf } from './tracker.js';
 
 const MAX_HANDS_SHOWN = 200;
-const STREET_NAME = { 1: 'Preflop', 2: 'Flop', 3: 'Turn', 4: 'River', 5: 'Showdown' };
 const STATUS_LABEL = { watching: 'Watching', playing: 'In progress', unknown: 'Result unknown' };
 const EMPTY_TEXT = 'No hands yet. A hand appears here once its first deal is captured.';
+const TABS = [['table', 'Table'], ['players', 'Players'], ['gtopen', 'GTOpen'], ['history', 'History']];
 
 /**
  * @param {HTMLElement} container
  * @param {ReturnType<import('./tracker.js').createPokerTracker>} tracker
  * @param {ReturnType<import('./review/review.js').createHandReviewer>} reviewer
+ * @param {{ onReviewChange?: () => void, getOtherSessions?: () => object[] }} [options] `onReviewChange`: a
+ *   hand's review was added or changed. `getOtherSessions`: the saved sessions other than this one, for
+ *   the players' numbers over all of them.
  */
-export function createPokerView(container, tracker, reviewer) {
+export function createPokerView(container, tracker, reviewer, { onReviewChange = () => {}, getOtherSessions = () => [] } = {}) {
   // Finished hands never change, so their rows are built once.
   let rowCache = new WeakMap();
   let cachedIdentity = tracker.getIdentityVersion();
   let exportNote = '';
+  let activeTab = 'table';
+  // Whether the Players tab counts this session alone or every saved one with it.
+  let isAllSessions = false;
+  // Whether the Players tab lists only the players at the table now, or everybody met.
+  let isTableOnly = true;
+  // The folding sections opened in the Players tab, which a redraw must leave open.
+  const openPlayerSections = new Set();
+  // The leak whose hands the hand history is narrowed to, or null for every hand.
+  let pickedLeakKey = null;
+  // The preflop spot the chart of starting hands is drawn for; the one met most often until one is picked.
+  let pickedSpotKey = null;
+  // The hand being walked through step by step, and the step shown; null while none is.
+  let replay = null;
+  // The chart folds away; a redraw must leave it as the player left it.
+  let isRangeChartOpen = false;
+
+  function keepOpen(details) {
+    details.open = isRangeChartOpen;
+    details.addEventListener('toggle', () => {
+      isRangeChartOpen = details.open;
+    });
+    return details;
+  }
   const reviewControls = createReviewControls({
     tracker,
     reviewer,
     onChange: (hand) => {
-      if (hand) rowCache.delete(hand);
+      if (hand) {
+        rowCache.delete(hand);
+        onReviewChange();
+      }
       render();
     },
   });
@@ -41,11 +81,10 @@ export function createPokerView(container, tracker, reviewer) {
     return tracker.playerName(playerId) ?? `Player ${playerId.split('_')[0].slice(-4)}`;
   }
 
-  const playersTable = createPlayersTable({
-    nameOf,
-    isHero: tracker.isHero,
-    stackOf: tracker.stackOf,
-    onSortChange: render,
+  const practice = createPractice({
+    getSpots: () => practiceSpots(tracker.getHands(), tracker.isHero, reviewer.get),
+    words: { nameOf, isHero: tracker.isHero, describeAction },
+    onChange: render,
   });
 
   function render() {
@@ -58,36 +97,160 @@ export function createPokerView(container, tracker, reviewer) {
       container.replaceChildren(el('p', { class: 'placeholder poker-empty', text: EMPTY_TEXT }));
       return;
     }
+    const leaks = findLeaks(hands, reviewer.get);
+    const pickedLeak = leaks.find((leak) => leak.key === pickedLeakKey) ?? null;
+    const tabContent = {
+      table: () => renderTableTab(),
+      players: () => renderPlayersTab(hands),
+      gtopen: () => renderGtopenTab(hands, leaks, pickedLeak),
+      // Every hand, or only those of the leak picked in the GTOpen tab.
+      history: () => [renderHandList(pickedLeak?.hands ?? hands, pickedLeak)],
+    };
+    container.replaceChildren(renderTabs(), ...renderNameHint(hands), ...tabContent[activeTab]());
+  }
+
+  // The session at a glance: its totals and the chart of the result. Players, the solver and the hands
+  // each have a tab of their own.
+  function renderTableTab() {
     const summary = tracker.getSummary();
-    const playerStats = computePlayerStats(hands);
-    container.replaceChildren(
-      renderTiles(summary),
+    return [renderTiles(summary), ...renderChartSection(summary.series)];
+  }
+
+  // Everything that comes from GTOpen: the review and its controls, the leaks, the preflop chart, practice.
+  function renderGtopenTab(hands, leaks, pickedLeak) {
+    const spots = preflopSpots(hands, reviewer.get);
+    const table = tableProfile(hands, tracker.isHero);
+    const spotKey = spots.some((spot) => spot.key === pickedSpotKey) ? pickedSpotKey : (spots[0]?.key ?? null);
+    return [
       renderReviewPanel({
         hands,
         reviewOf: reviewer.get,
         note: reviewControls.getNote(),
+        tableNote: table ? describeFit(table, reviewer.getOpenGame()) : '',
         controls: reviewControls.render(),
+        leaks,
+        pickedLeakKey: pickedLeak?.key ?? null,
+        // The hands of a leak are in the hand history, which has its own tab.
+        onPickLeak: (leak) => {
+          pickedLeakKey = leak.key;
+          activeTab = 'history';
+          render();
+        },
       }),
-      ...renderChartSection(summary.series),
-      ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
-      renderHandList(hands),
-    );
+      ...renderRangeChart({
+        spots,
+        pickedSpotKey: spotKey,
+        cells: spotKey ? chartFor(hands, reviewer.get, spotKey) : new Map(),
+        onPickSpot: (key) => {
+          pickedSpotKey = key;
+          isRangeChartOpen = true;
+          render();
+        },
+      }).map(keepOpen),
+      ...practice.render(),
+    ];
   }
 
-  function renderHandList(hands) {
+  // Two choices on top of the tab: who is listed, and over which hands their numbers are counted.
+  function renderPlayersTab(hands) {
+    const others = getOtherSessions();
+    const all = isAllSessions && others.length > 0 ? gatherSessions(hands, others) : null;
+    const profiles = computeProfiles(all ? all.hands : hands);
+    const listed = isTableOnly ? profiles.filter(({ playerId }) => tracker.isSeated(playerId)) : profiles;
+    const switches = el('div', { class: 'player-switches' }, [
+      renderSwitch('Players listed', [[true, 'On this table'], [false, 'All players']], isTableOnly, (isOn) => {
+        isTableOnly = isOn;
+      }),
+      // Offered once there is another saved session to count with this one.
+      ...(others.length > 0
+        ? [
+            renderSwitch('Hands counted', [[false, 'This session'], [true, `All ${others.length + 1} sessions`]], isAllSessions, (isOn) => {
+              isAllSessions = isOn;
+            }),
+          ]
+        : []),
+    ]);
+    if (isTableOnly && listed.length === 0) {
+      return [switches, el('p', { class: 'placeholder poker-empty', text: 'Nobody at the table has finished a hand in these hands yet. All players lists everybody met.' })];
+    }
+    return [
+      switches,
+      ...(all ? [el('p', { class: 'note', text: `Counted over ${all.sessions} sessions and ${all.hands.length} hands.` })] : []),
+      ...renderPlayers({
+        profiles: listed,
+        // A player this session has not met is known by the name an earlier one saw.
+        nameOf: all ? (playerId) => (tracker.isHero(playerId) || all.isHero(playerId) ? 'You' : (tracker.playerName(playerId) ?? all.nameOf(playerId) ?? nameOf(playerId))) : nameOf,
+        isHero: all ? (playerId) => tracker.isHero(playerId) || all.isHero(playerId) : tracker.isHero,
+        stackOf: tracker.stackOf,
+        openSections: openPlayerSections,
+      }),
+    ];
+  }
+
+  // A row of buttons of which one is on; picking another sets it and draws the tab again.
+  function renderSwitch(label, choices, chosen, onPick) {
+    const buttons = choices.map(([value, text]) => {
+      const button = el('button', { type: 'button', text, 'aria-pressed': String(value === chosen) });
+      button.addEventListener('click', () => {
+        onPick(value);
+        render();
+      });
+      return button;
+    });
+    return el('div', { class: 'tabs', role: 'group', 'aria-label': label }, buttons);
+  }
+
+  // The table names its players when they sit down. Anybody seated before recording began stays a number
+  // until the game sends that again, which a reload of the page makes it do.
+  function renderNameHint(hands) {
+    const unnamed = new Set();
+    for (const hand of hands) {
+      for (const playerId of hand.playerIds) {
+        if (!tracker.isHero(playerId) && tracker.playerName(playerId) === null) unnamed.add(userKeyOf(playerId));
+      }
+    }
+    if (unnamed.size === 0) return [];
+    const who = unnamed.size === 1 ? 'One player has' : `${unnamed.size} players have`;
+    return [el('p', { class: 'note', text: `${who} no name yet, only a number: they sat down before recording began. Press Reload page in the toolbar and the table names everyone again; the hands recorded so far keep their numbers and get the names too.` })];
+  }
+
+  function renderTabs() {
+    const buttons = TABS.map(([tab, label]) => {
+      const button = el('button', { type: 'button', text: label, 'aria-pressed': String(tab === activeTab) });
+      button.addEventListener('click', () => {
+        activeTab = tab;
+        render();
+      });
+      return button;
+    });
+    return el('div', { class: 'tabs', role: 'group', 'aria-label': 'Part of the Poker view' }, buttons);
+  }
+
+  function renderHandList(hands, pickedLeak) {
     const shown = hands.slice(-MAX_HANDS_SHOWN).reverse();
     const rows = shown.map(rowFor);
     if (hands.length > shown.length) {
       rows.push(el('p', { class: 'note', text: `Showing the latest ${MAX_HANDS_SHOWN} of ${hands.length} hands.` }));
     }
+    const leakNote = pickedLeak ? [renderLeakNote(pickedLeak)] : [];
     return el('section', { class: 'hands', 'aria-label': 'Hand history' }, [
       el('div', { class: 'hands-head' }, [
         el('h2', { class: 'poker-heading', text: 'Hand history' }),
         el('span', { class: 'hands-tools' }, [renderExportButton()]),
       ]),
       ...(exportNote ? [el('p', { class: 'note', role: 'status', text: exportNote })] : []),
+      ...leakNote,
       ...rows,
     ]);
+  }
+
+  function renderLeakNote(leak) {
+    const showAll = el('button', { type: 'button', class: 'export-hands', text: 'Show all hands' });
+    showAll.addEventListener('click', () => {
+      pickedLeakKey = null;
+      render();
+    });
+    return el('p', { class: 'note leak-note' }, [`Only the hands of one leak. ${leak.position}: ${leak.text}. `, showAll]);
   }
 
   function renderExportButton() {
@@ -107,6 +270,37 @@ export function createPokerView(container, tracker, reviewer) {
     if (exported > 0) downloadText(`hand-history-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`, text);
     exportNote = [exported > 0 ? `Exported ${exported} finished hands` : 'No finished hands to export', left].filter(Boolean).join('; ');
     render();
+  }
+
+  // Opens the replay of a hand, moves it to another step, or closes it (no hand).
+  function showReplay(hand, index = 0) {
+    for (const changed of [replay?.hand, hand]) if (changed) rowCache.delete(changed);
+    replay = hand ? { hand, index } : null;
+    render();
+    // The redraw made a new element; the arrow keys go to the one that has the focus.
+    container.querySelector('.replay')?.focus({ preventScroll: true });
+  }
+
+  function renderReplayOf(hand) {
+    const review = reviewer.get(hand);
+    const isReviewed = review?.status === 'reviewed';
+    return renderReplay({
+      hand,
+      steps: replaySteps(hand, tracker.isHero, isReviewed ? decisionsOf(review) : []),
+      index: replay.index,
+      nameOf,
+      isHero: tracker.isHero,
+      describeAction,
+      describeDecision: (decision) => describeDecision(decision, review.handClass),
+      onStep: (index) => showReplay(hand, index),
+      onClose: () => showReplay(null),
+    });
+  }
+
+  function renderReplayButton(hand) {
+    const button = el('button', { type: 'button', class: 'export-hands', text: 'Replay', title: 'Walk through this hand one action at a time' });
+    button.addEventListener('click', () => showReplay(hand));
+    return button;
   }
 
   function rowFor(hand) {
@@ -130,13 +324,20 @@ export function createPokerView(container, tracker, reviewer) {
         el('h3', { class: 'hand-title', text: `Hand ${hand.number}` }),
         el('span', { class: 'hand-meta', text: `${formatTime(hand.startedAt)}${blinds} · ${hand.playerIds.length} players` }),
         el('span', { class: 'hand-result', text: resultText }),
+        ...(hand.finished && replay?.hand !== hand ? [renderReplayButton(hand)] : []),
       ]),
+      ...(replay?.hand === hand ? [renderReplayOf(hand)] : renderHandBody(hand)),
+    ]);
+  }
+
+  function renderHandBody(hand) {
+    return [
       renderTable(hand),
       renderStacks(hand),
       el('ol', { class: 'streets' }, hand.streets.filter(hasContent).map(renderStreet)),
       ...renderOutcome(hand),
       ...renderHandReview(reviewer.get(hand)),
-    ]);
+    ];
   }
 
   const isHeroFold = (action) => action.kind === 'fold' && tracker.isHero(action.playerId);
@@ -175,7 +376,7 @@ export function createPokerView(container, tracker, reviewer) {
       ]);
     });
     return el('li', { class: 'street' }, [
-      el('span', { class: 'label street-name', text: STREET_NAME[street.round] ?? `Round ${street.round}` }),
+      el('span', { class: 'label street-name', text: STREET_OF_ROUND[street.round] ?? `Round ${street.round}` }),
       el('span', { class: 'street-cards' }, street.cards.map(renderCard)),
       el('ul', { class: 'actions' }, actions),
     ]);

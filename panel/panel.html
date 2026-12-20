@@ -35,7 +35,6 @@
       <input type="file" id="import-file" accept="application/json,.json" hidden />
       <span id="view-switch" class="view-switch" role="group" aria-label="View" hidden>
         <button type="button" id="view-frames" aria-pressed="true">Frames</button>
-        <button type="button" id="view-poker" aria-pressed="false">Poker</button>
       </span>
       <span id="status" class="status" role="status"></span>
       <span id="filter-error" class="status status-error" role="alert"></span>
@@ -49,6 +48,7 @@
           <div class="frames-head" aria-hidden="true">
             <span class="cell cell-direction"></span>
             <span class="cell cell-time">Time</span>
+            <span class="cell cell-gap" title="Time since the frame before it on the same socket">Gap</span>
             <span class="cell cell-size">Size</span>
             <span class="cell cell-preview">Payload</span>
           </div>
@@ -63,7 +63,6 @@
         <section id="detail" class="detail" aria-label="Frame detail"></section>
       </div>
 
-      <div id="poker-view" class="poker" hidden></div>
     </main>
 
     <script type="module" src="panel.js"></script>

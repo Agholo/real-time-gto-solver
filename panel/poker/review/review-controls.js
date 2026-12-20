@@ -7,6 +7,7 @@ import { handAwaitingReview, summariseReviews } from './review.js';
 const AUTO_REVIEW_KEY = 'ws-inspector.auto-review';
 const FLOP_REVIEW_KEY = 'ws-inspector.flop-review';
 const MATCH_DEPTH_KEY = 'ws-inspector.match-depth';
+const MIN_FLOP_POT_KEY = 'ws-inspector.min-flop-pot';
 
 /**
  * @param {object} options
@@ -23,6 +24,7 @@ export function createReviewControls({ tracker, reviewer, onChange }) {
   let isAutoReview = readChoice(AUTO_REVIEW_KEY);
   let isFlopReview = readChoice(FLOP_REVIEW_KEY);
   let isMatchingDepth = readChoice(MATCH_DEPTH_KEY);
+  let minFlopPot = readNumber(MIN_FLOP_POT_KEY);
   // The hand the latest automatic review was started for. A review that fails (GTOpen closed, say) is tried
   // again when the next hand ends, not on every table message.
   let autoReviewedHand = null;
@@ -40,7 +42,7 @@ export function createReviewControls({ tracker, reviewer, onChange }) {
           reviewNote = `Reviewed ${done} of ${total} hands…`;
           onChange(hand);
         },
-        { includeFlop: isFlopReview, matchDepth: isMatchingDepth },
+        { includeFlop: isFlopReview, minFlopPot, matchDepth: isMatchingDepth },
       );
       reviewNote = describeOutcome(reviewedNow, summariseReviews(tracker.getHands(), reviewer.get).reviewed);
     } catch (error) {
@@ -125,8 +127,39 @@ export function createReviewControls({ tracker, reviewer, onChange }) {
       onToggle: (isOn) => {
         isFlopReview = isOn;
         saveChoice(FLOP_REVIEW_KEY, isOn);
+        // The pot limit shows only while this is on.
+        onChange();
       },
     });
+  }
+
+  // Only while the flop is included: the limit under which a pot's flop is not solved by itself.
+  function renderMinPot() {
+    const input = el('input', { type: 'number', min: 0, step: 1, class: 'pot-limit', 'aria-label': 'Smallest pot to solve, in big blinds' });
+    input.value = String(minFlopPot);
+    input.addEventListener('change', () => {
+      minFlopPot = Math.max(0, Number(input.value) || 0);
+      saveText(MIN_FLOP_POT_KEY, String(minFlopPot));
+    });
+    return el(
+      'label',
+      { class: 'check', title: 'A flop is solved by itself only when its pot is at least this big. Smaller ones wait for “Solve the other flops”. 0 solves every flop.' },
+      ['Pots from ', input, ' bb'],
+    );
+  }
+
+  function renderHeldButton(heldCount) {
+    const button = el('button', {
+      type: 'button',
+      class: 'export-hands',
+      text: `Solve the other ${heldCount === 1 ? 'flop' : `${heldCount} flops`}`,
+      title: 'Solve the flops that were left out because their pot was under your limit, biggest pot first',
+    });
+    button.addEventListener('click', () => {
+      reviewer.releaseHeldFlops(tracker.getHands()).forEach(onChange);
+      solveFlops();
+    });
+    return button;
   }
 
   function renderDepthToggle() {
@@ -167,13 +200,18 @@ export function createReviewControls({ tracker, reviewer, onChange }) {
 
   return {
     /** Fresh controls for one drawing of the panel. */
-    render: () => [
-      renderAutoToggle(),
-      renderFlopToggle(),
-      renderDepthToggle(),
-      ...(isSolvingFlops ? [renderStopButton()] : []),
-      renderButton(),
-    ],
+    render() {
+      const heldCount = reviewer.countHeldFlops(tracker.getHands());
+      return [
+        renderAutoToggle(),
+        renderFlopToggle(),
+        ...(isFlopReview ? [renderMinPot()] : []),
+        renderDepthToggle(),
+        ...(heldCount > 0 ? [renderHeldButton(heldCount)] : []),
+        ...(isSolvingFlops ? [renderStopButton()] : []),
+        renderButton(),
+      ];
+    },
     /** What the review is doing or why it could not, for the panel's status line. */
     getNote: () => [reviewNote, flopNote].filter(Boolean).join(' '),
     /** Call when the tracker's hands have changed, whether or not the view is showing. */
@@ -204,8 +242,20 @@ function readChoice(key) {
 }
 
 function saveChoice(key, isOn) {
+  saveText(key, isOn ? 'on' : 'off');
+}
+
+function readNumber(key) {
   try {
-    localStorage.setItem(key, isOn ? 'on' : 'off');
+    return Math.max(0, Number(localStorage.getItem(key)) || 0);
+  } catch {
+    return 0;
+  }
+}
+
+function saveText(key, text) {
+  try {
+    localStorage.setItem(key, text);
   } catch {
     // Nothing to do: the choice still holds for this panel.
   }

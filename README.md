@@ -28,6 +28,9 @@ extension's card and reopen DevTools.
   - binary frames that wrap JSON behind a short header as that JSON, with the header as a hex dump
   - other binary frames as a hex dump, with a UTF-8 reading underneath
   - anything else as raw text
+- The **Gap** column is the time since the frame before it on the same socket, so a stall stands out. A
+  selected frame also shows, when it is the first one received after a frame was sent, how long that reply
+  took: the nearest a socket has to a response time.
 - The list follows new frames while it is scrolled to the bottom.
 - **Preserve log** keeps frames across navigations. **Export JSON** saves everything captured, and
   **Import JSON** opens such a file again (it stops recording and replaces the log).
@@ -42,13 +45,15 @@ toolbar. The Poker view rebuilds the game from the table's messages:
 
 - totals for the session: net chips, hands played, hands won, biggest pot
 - a line chart of your net chips after each hand
-- a **Players this session** table with one row per player: hands, VPIP (hands where they chose to put chips
-  in before the flop), PFR (hands raised before the flop), aggression (share of their actions that were a bet
-  or raise), flops seen, showdowns, hands won, net chips and the stack they have at the table now. Click a
-  column heading to sort. A player who
-  leaves and rejoins keeps one row. The session runs from when recording started until **Clear**.
+- the players, in a tab of their own (see "Players"). A player who leaves and rejoins stays one player. The
+  session runs from when recording started until **Clear**.
 - a hand history, newest first: your cards, the board, each player's stack when the hand began, every action
   street by street, the winner and any cards shown at showdown
+
+**Replay** on a finished hand walks through it one step at a time: each card dealt and each action, with the
+pot, every stack and what each player has put in on the street. **Back** and **Next**, or the left and right
+arrow keys, move through it. On a reviewed hand, your own actions show what the review said, with a red edge
+when the action cost something, and **Next mistake** jumps to the next one that did.
 
 It shows only what the game table itself shows you. The server also sends a strength rating for every
 player's hand when a hand ends, folded hands included; the view does not read it.
@@ -61,6 +66,77 @@ Two things are inferred rather than confirmed, both in `panel/poker/cards.js`:
 - hand names above a full house, which follow the standard ranking.
 
 A hand that was already running when recording started is skipped.
+
+A player shows as "Player 1010", a number, when the table never named them to the recording. The game
+names the players in the message it sends when you sit down and when somebody else does, so anybody seated
+before recording began has no name until they come back, or write in the chat. The Poker view says how many
+players are still unnamed. **Reload page** makes the game send the seating again and names everyone, and
+the hands recorded before get the names too.
+
+### Players
+
+The Poker view has four tabs. **Table** is the session at a glance: its totals and the chart of your
+result. **Players** profiles the people you play with. **GTOpen** holds everything that comes from the
+solver (see "Review inside the panel"). **History** is the hand history, with **Replay** and **Export for
+review**.
+
+Players shows one card per player, the one seen in
+most hands first and your own numbers last:
+
+- **The stack and the result**: the chips a seated player has in front of them now, and what they won or
+  lost over the hands counted.
+- **A type beside the name**: maniac, calling station, rock, weak-tight, loose-aggressive, tight-aggressive,
+  loose-passive or tight-passive, from how many hands they play and how many of those they raise. A type
+  needs 15 hands and is marked an early read until 50.
+- **How to play against them**: a short note for the type.
+- **Habits**: what their other numbers show, each with its rate, its sample and what to do about it, such as
+  "Fold to c-bet 78% (7 of 9): folds the flop a lot, bet the flop after raising on almost any board". A
+  habit is listed only with enough chances behind it, and says when the sample is still thin.
+- **All numbers**: VPIP, PFR, 3-bet, fold to 3-bet, steal, fold to steal, c-bet, fold to c-bet, turn and
+  river barrel, check-raise, aggression after the flop, went to showdown, won at showdown and average bet
+  size, each as a rate and as "made of chances".
+- **Hands they showed**: the cards a player showed at showdown, how they played the hand and whether it won.
+
+Two switches on top of the tab choose what it shows:
+
+- **On this table** or **All players**: only the players seated at the table now, or everybody met. A player
+  is at the table from when the table lists them, deals them in or shows them acting, until it says they
+  left; sitting down at another table starts the list again. In a saved session, the players of its last
+  hand count as the table.
+- **This session** or **All sessions**, once another session is saved: the hands counted for each player.
+
+The two combine, so "On this table" with "All sessions" is everything you have on the people you are
+sitting with. All sessions adds every saved session to the one on screen. A player met in several sessions is
+one player there, whatever table session they sat in, and one this session has not met is shown under the
+name an earlier session saw. More hands make the types and habits firmer.
+
+Everything comes from actions made in the open at the table, counted over finished hands. The types and
+notes are rules of thumb for anybody with those numbers; they say nothing about the hand being played.
+Stats are noisy on few hands: the broad type is usable after 50 to 100, re-raise and steal numbers want a
+few hundred, and showdown numbers far more. Some games do not allow tools that track other players, so
+check the rules of the one you play.
+
+Not tracked: timing, how a player reacts to your own image, and bet size against the strength of the hand
+shown.
+
+### Saved sessions
+
+The Poker view keeps what you played. A second after a hand ends, the session so far is saved in the
+browser's storage for this extension: its finished hands, the players, and what the review said. It stays on
+this computer.
+
+- Once a session is saved, a **Session** list appears on top of the Poker view. **Live table** is the table
+  being recorded; pick a date to open an earlier session. The live table goes on recording meanwhile.
+- A saved session opens in full, with its chart, player table and hand history. It can still be reviewed:
+  **Review with GTOpen** there checks the hands that had no review, and the result is saved with it.
+- A session runs from the first hand recorded until **Clear**, a page reload, or DevTools closing. The same
+  hands are never saved twice: importing a capture again replaces the session it made before.
+- **Delete session** removes the one that is open, on a second click.
+- With two or more saved, **All sessions over time** in the list puts them in one table, oldest first:
+  hands, result in big blinds, hands reviewed, and what the mistakes cost per 100 reviewed hands, with a
+  bar to compare. Under it, your three costliest leaks: what each cost per 100 hands in the earlier sessions
+  against the newest one, and whether it is getting better or worse.
+- A flop that was still waiting for its solve when the session was put away is marked as not solved.
 
 ### Reviewing hands in a solver
 
@@ -87,13 +163,29 @@ After the flop it checks hands that two players took to the flop.
 ### Review inside the panel
 
 With GTOpen running on this computer, **Review with GTOpen** checks your play without leaving the panel:
-before the flop always, and on the flop, turn and river when you ask for it. The **GTOpen review** block near the top of the Poker view holds the controls and the result:
+before the flop always, and on the flop, turn and river when you ask for it. The **GTOpen** tab of the Poker view holds the controls and the result:
 
 - the latest reviewed hand in full: your cards, the play you made, and a bar of how the solve plays those
   cards (fold, call and raise each have a colour, and the legend under the bar repeats every share and marks
   your play)
 - what that hand cost, with a red edge when it cost something and a green one when it did not
 - the session's totals: hands reviewed, total cost and the costliest hand
+- the session's leaks: the same kind of mistake from the same seat, added up and listed costliest first,
+  such as "BB: folding before the flop where the solve calls, 6 times, 3.20 bb". Click a leak to go to
+  the History tab with the hand history narrowed to the hands it happened in; **Show all hands** there
+  shows every hand again. Open a
+  saved session to read the leaks of an earlier one.
+
+Under it, in the same tab, **Your preflop play by starting hand** opens a 13 by 13 chart of starting hands for one
+preflop spot: a seat and the choices it had there, such as the big blind facing an open. A hand you played
+in that spot is coloured by what you did most (blue fold, green call, orange raise), with a strip showing
+how the solve plays it and a red frame when it cost you. Point at a square for the numbers, and pick
+another spot from the list; the one you were in most often comes first.
+
+**Practice** asks you your own costly decisions again, costliest first. It shows the table as it was when
+the decision came up, with your cards and the choices you had, and after you pick one it says how the solve
+plays that hand, what you did at the table and what it cost. It draws on hands that are over and already
+reviewed, in the live table or a saved session, so nothing is asked of GTOpen.
 
 For every finished hand you were dealt into, it walks the hand down the game that is open in GTOpen's
 Preflop Lab and also shows, under the hand in the hand history:
@@ -121,6 +213,9 @@ does it:
   got ("solved to within 0.6% of the pot"). Costs smaller than that mean little. On an M1 Max without a
   graphics card, a short-stacked pot took 12 seconds and a deep single-raised pot about 3 seconds a round,
   so up to 5 minutes.
+- The biggest pots are solved first, since a mistake costs most there. **Pots from … bb** sets a limit:
+  a flop whose pot is smaller is not solved by itself, and **Solve the other flops** solves those when you
+  ask, after the session for one.
 - **Stop flop solve** appears while a flop is being solved. It stops the solve, and the hands that waited
   for it stay checked before the flop only.
 - It is not read-only: GTOpen solves and keeps the answers in its `saves/hands` folder under the name
@@ -146,6 +241,10 @@ to the stack in play, chosen among the game open in GTOpen and the preflop games
 
 What it needs and what it does not do:
 
+- The line on top of the GTOpen tab says what your table looks like, the usual number of players and the usual
+  stack in play, and what game to solve for it. After a review it also says whether the game open in GTOpen
+  fits: the seats, and the depth by the same margins as GTOpen's own note. It only advises; building and
+  solving the game is done in GTOpen.
 - A game must be built and solved in GTOpen's **Preflop Lab** first, and no solve may be running. The review
   is only as good as that solve; a game stopped after a few iterations gives rough answers.
 - A hand with fewer players than the game has seats is checked from the later seats, as GTOpen does.
@@ -155,8 +254,18 @@ What it needs and what it does not do:
   matched it also calls `/api/preflop/saves`, `save` and `load`.
 - Hands in progress are never sent. This is a review for after the hand.
 
-The server address is `http://127.0.0.1:3737`, GTOpen's default; the extension has permission for that
-address only. The check itself is GTOpen's own code, copied into `panel/vendor/gtopen/` (Apache License 2.0,
+The server address is `http://127.0.0.1:3737`, GTOpen's default, and the extension starts with permission
+for that address only.
+
+To use GTOpen on another computer, a PC with an NVIDIA card for one, where a flop takes seconds:
+
+1. Start GTOpen there with `GTOPEN_HOST=0.0.0.0`, so it answers other computers. Its API has no password:
+   do this on a network you trust, never one that is open to the internet.
+2. Click the extension's toolbar button, type that computer's address under **GTOpen address** (such as
+   `192.168.1.20`; the port is 3737 unless you give one) and press **Save**. Chrome asks to allow the
+   extension to reach that address.
+3. Close and reopen DevTools.
+ The check itself is GTOpen's own code, copied into `panel/vendor/gtopen/` (Apache License 2.0,
 see the note there for the version and how to update it).
 
 ## How it works
@@ -166,8 +275,11 @@ page ── CDP ──> background.js ── port ──> panel/
                 (chrome.debugger)         store.js       connections and frames
                                           frame-list.js  windowed list
                                           detail.js      payload views
-                                          poker/         hand tracker, stats, chart, hand history, export
+                                          protocols/     the views beside Frames, one per protocol
+                                          poker/         hand tracker, chart, hand history, replay, export
+                                          poker/profile/ per-player stats, types and notes
                                           poker/review/  post-hand review against a local GTOpen
+                                          poker/sessions/ sessions kept between openings of DevTools
                                           vendor/gtopen/ GTOpen's hand-check modules, unchanged
 ```
 
@@ -176,8 +288,13 @@ page ── CDP ──> background.js ── port ──> panel/
 - It also auto-attaches to workers and cross-origin iframes, so their sockets appear too.
 - `panel/store.js`, `panel/decode.js`, `panel/import.js` and `panel/poker/tracker.js` are DOM-free and hold
   the logic; the rest of `panel/` renders.
-- The store returns each frame's JSON content and `panel.js` passes it to the poker tracker, which is the
-  place to add another protocol-specific view.
+- The store returns each frame's JSON content and `panel.js` hands it to every protocol view listed in
+  `panel/protocols/index.js`. Poker is one; **Messages** is another, for any JSON protocol: a table of the
+  kinds of message seen, how many were sent and received, their size and when each was last seen. A view's
+  button appears in the toolbar once the view has something to show.
+- To add a view for another protocol, write a module with `id`, `label` and `create(pane)` returning
+  `apply`, `hasContent`, `render` and `clear`, and add it to that list. The shape is described at the top
+  of `panel/protocols/index.js`, and `panel/protocols/message-types.js` is a short example.
 
 ## Develop
 
@@ -194,6 +311,10 @@ npm run dev
 
 serves the folder on port 5180. Open `http://localhost:5180/panel/panel.html` to work on the panel UI in a
 normal tab: outside the extension it uses `dev/mock-transport.js`, which replays sample traffic.
+
+To work on the review without GTOpen running, run `await import('/dev/fake-gtopen.js')` in that tab's
+console. It answers the review's calls with a small made-up game, and `fakeGtopen.importHands(
+fakeGtopen.hand(1, { seesFlop: true }))` puts a hand in the Poker view.
 
 ## Limits
 

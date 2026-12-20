@@ -117,6 +117,21 @@ export function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+
+/**
+ * A length of time between two frames, short enough for a column: "85 ms", "2.4 s", "3 min".
+ * @param {number | null} ms
+ * @returns {string} empty for null, when there was no earlier frame to measure from
+ */
+export function formatGap(ms) {
+  if (ms === null || ms === undefined) return '';
+  if (Math.round(ms) < SECOND_MS) return `${Math.round(ms)} ms`;
+  if (ms < MINUTE_MS) return `${(ms / SECOND_MS).toFixed(1)} s`;
+  return `${Math.round(ms / MINUTE_MS)} min`;
+}
+
 export function formatTime(epochMs) {
   const date = new Date(epochMs);
   const pad = (value, width = 2) => String(value).padStart(width, '0');

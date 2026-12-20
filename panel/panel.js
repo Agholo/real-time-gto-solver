@@ -5,10 +5,7 @@ import { renderDetail } from './detail.js';
 import { downloadText } from './dom.js';
 import { createFrameList } from './frame-list.js';
 import { exportToEvents } from './import.js';
-import { createGtopenClient } from './poker/review/gtopen-client.js';
-import { createHandReviewer } from './poker/review/review.js';
-import { createPokerTracker } from './poker/tracker.js';
-import { createPokerView } from './poker/view.js';
+import { PROTOCOLS } from './protocols/index.js';
 import { createFrameFilter, createStore } from './store.js';
 import { createTransport } from './transport.js';
 
@@ -33,12 +30,10 @@ const filterError = byId('filter-error');
 const emptyText = byId('empty');
 const detailPane = byId('detail');
 const importInput = byId('import-file');
-const viewButtons = { frames: byId('view-frames'), poker: byId('view-poker') };
-const viewPanes = { frames: byId('frames-view'), poker: byId('poker-view') };
+const viewButtons = { frames: byId('view-frames') };
+const viewPanes = { frames: byId('frames-view') };
 
 const store = createStore();
-const pokerTracker = createPokerTracker();
-const pokerView = createPokerView(viewPanes.poker, pokerTracker, createHandReviewer(createGtopenClient()));
 const transport = await createTransport();
 const filters = { connectionKey: null, direction: 'all', text: '' };
 
@@ -46,9 +41,30 @@ let frameFilter = createFrameFilter(filters);
 let visibleFrames = [];
 let isRecording = false;
 let sidebarQueued = false;
-let pokerQueued = false;
+let protocolsQueued = false;
 let activeView = 'frames';
 let importNote = '';
+
+// The views beside Frames, one per protocol (see protocols/index.js). Created after the state above:
+// a view's callback can fire as soon as it has read what it kept from earlier.
+const protocolViews = PROTOCOLS.map(({ id, label, create }) => {
+  const pane = document.createElement('div');
+  pane.id = `${id}-view`;
+  pane.className = 'protocol-pane';
+  pane.hidden = true;
+  byId('frames-view').after(pane);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = `view-${id}`;
+  button.textContent = label;
+  button.hidden = true;
+  button.setAttribute('aria-pressed', 'false');
+  button.addEventListener('click', () => setView(id));
+  byId('view-switch').append(button);
+  viewButtons[id] = button;
+  viewPanes[id] = pane;
+  return { id, button, view: create(pane, { onAvailable: queueProtocols }) };
+});
 
 const frameList = createFrameList({
   scroller: byId('frames-scroller'),
@@ -87,14 +103,18 @@ function queueSidebar() {
   });
 }
 
-// The Poker view is offered once the traffic turns out to be a poker table.
-function queuePoker() {
-  if (pokerQueued) return;
-  pokerQueued = true;
+// A protocol's view is offered once it has something to show: the traffic turned out to be its protocol,
+// or it kept something from earlier.
+function queueProtocols() {
+  if (protocolsQueued) return;
+  protocolsQueued = true;
   requestAnimationFrame(() => {
-    pokerQueued = false;
-    if (pokerTracker.getHands().length > 0) byId('view-switch').hidden = false;
-    if (activeView === 'poker') pokerView.render();
+    protocolsQueued = false;
+    for (const { id, button, view } of protocolViews) {
+      if (view.hasContent()) button.hidden = false;
+      if (activeView === id) view.render();
+    }
+    if (protocolViews.some(({ button }) => !button.hidden)) byId('view-switch').hidden = false;
   });
 }
 
@@ -104,15 +124,15 @@ function setView(view) {
     pane.hidden = name !== view;
     viewButtons[name].setAttribute('aria-pressed', String(name === view));
   }
-  if (view === 'poker') pokerView.render();
+  protocolViews.find(({ id }) => id === view)?.view.render();
 }
 
 function handleEvent(event) {
   const { frame, message, trimmed } = store.applyEvent(event);
-  if (message && pokerTracker.apply(message, frame)) {
-    // Not part of the queued redraw, which only runs while the Poker view is showing.
-    pokerView.handsChanged();
-    queuePoker();
+  if (message) {
+    // Every view sees every message; one that does not know it leaves it alone.
+    const changed = protocolViews.filter(({ view }) => view.apply(message, frame));
+    if (changed.length > 0) queueProtocols();
   }
   if (trimmed) {
     applyFilters();
@@ -131,13 +151,13 @@ function setRecording(nextIsRecording, status) {
 
 function clearLog() {
   store.clear();
-  pokerTracker.clear();
+  protocolViews.forEach(({ view }) => view.clear());
   filters.connectionKey = null;
   importNote = '';
   frameList.clearSelection();
   renderDetail(detailPane, null);
   applyFilters();
-  queuePoker();
+  queueProtocols();
 }
 
 function exportLog() {
@@ -185,7 +205,6 @@ byId('reload').addEventListener('click', () => transport.reloadPage());
 byId('export').addEventListener('click', exportLog);
 byId('import').addEventListener('click', () => importInput.click());
 viewButtons.frames.addEventListener('click', () => setView('frames'));
-viewButtons.poker.addEventListener('click', () => setView('poker'));
 
 importInput.addEventListener('change', async () => {
   const [file] = importInput.files;

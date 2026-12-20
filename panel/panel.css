@@ -246,7 +246,7 @@ select {
 .frames-head,
 .row {
   display: grid;
-  grid-template-columns: 24px 108px 64px minmax(0, 1fr);
+  grid-template-columns: 24px 108px 64px 64px minmax(0, 1fr);
   align-items: center;
   height: var(--row-height);
 }
@@ -300,11 +300,13 @@ select {
   font-weight: 700;
 }
 
+.cell-gap,
 .cell-size {
   text-align: right;
 }
 
 .cell-time,
+.cell-gap,
 .cell-size {
   color: var(--text-muted);
 }
@@ -465,15 +467,35 @@ select {
 
 /* Poker view */
 
-.poker {
+.protocol-pane {
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: 12px;
 }
 
-.poker > * {
+.sessions,
+.poker-table > * {
   max-width: 880px;
+}
+
+.sessions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.sessions:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.sessions select {
+  max-width: 100%;
+}
+
+.sessions .note {
+  margin: 0;
 }
 
 .poker-empty {
@@ -761,39 +783,6 @@ select {
   font-weight: 400;
 }
 
-.players-table .player-hero > * {
-  font-weight: 600;
-  background: var(--bg-selected);
-}
-
-.sort {
-  width: 100%;
-  padding: 6px 10px;
-  text-align: inherit;
-  font-weight: 600;
-  color: var(--text-muted);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.sort:hover {
-  color: var(--text);
-}
-
-th[aria-sort='ascending'] .sort,
-th[aria-sort='descending'] .sort {
-  color: var(--text);
-}
-
-th[aria-sort='ascending'] .sort::after {
-  content: ' \2191';
-}
-
-th[aria-sort='descending'] .sort::after {
-  content: ' \2193';
-}
-
 .players .note {
   margin-top: 6px;
 }
@@ -918,6 +907,286 @@ th[aria-sort='descending'] .sort::after {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.tabs {
+  display: inline-flex;
+  margin-bottom: 12px;
+}
+
+.tabs button {
+  height: 26px;
+  padding: 0 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.tabs button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.tabs button:last-child {
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+}
+
+.tabs button[aria-pressed='true'] {
+  background: var(--bg-selected);
+  font-weight: 600;
+}
+
+.player-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.player-type {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.player-card[data-confidence='none'] .player-type,
+.player-card[data-confidence='early'] .player-type {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.player-advice {
+  margin: 8px 0;
+}
+
+.player-numbers {
+  margin-top: 8px;
+}
+
+.player-numbers > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.player-numbers .players-table {
+  margin-top: 6px;
+  max-width: 420px;
+}
+
+.replay {
+  margin-top: 8px;
+}
+
+.practice-choices {
+  justify-content: flex-start;
+  margin: 6px 0;
+}
+
+.practice-choices button[aria-pressed='true'] {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.practice-result {
+  margin: 8px 0;
+  font-weight: 600;
+}
+
+.replay-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.replay-seats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.replay-seat {
+  display: grid;
+  grid-template-columns: minmax(90px, 1.2fr) 1fr 1fr 1.6fr;
+  gap: 8px;
+  padding: 3px 8px;
+  border-left: 3px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-seat-hero {
+  font-weight: 600;
+}
+
+.replay-seat-folded {
+  color: var(--text-muted);
+}
+
+.replay-seat-acting {
+  background: var(--bg-selected);
+  border-left-color: var(--accent);
+}
+
+.replay-verdict {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--sent);
+  background: var(--bg-raised);
+}
+
+.replay-verdict[data-verdict='costly'] {
+  border-left-color: var(--error);
+}
+
+.range-chart > summary {
+  cursor: pointer;
+}
+
+.hand-grid {
+  margin: 8px 0;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+}
+
+.grid-cell {
+  position: relative;
+  width: 38px;
+  height: 30px;
+  padding: 0 0 5px;
+  text-align: center;
+  font: 11px/1 var(--font-mono);
+  color: var(--text-muted);
+  background: var(--bg-raised);
+  border: 2px solid transparent;
+  border-radius: 3px;
+}
+
+.grid-cell[data-played] {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.grid-cell[data-played='fold'] {
+  background: var(--mix-fold);
+}
+
+.grid-cell[data-played='call'] {
+  background: var(--mix-call);
+}
+
+.grid-cell[data-played='raise'] {
+  background: var(--mix-raise);
+}
+
+.grid-cell-costly {
+  border-color: var(--error);
+}
+
+/* How the solve plays the hand, as a strip along the bottom of its square. */
+.grid-strip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  height: 5px;
+  background: var(--bg);
+}
+
+.grid-strip .mix-segment {
+  min-width: 0;
+  border-radius: 0;
+}
+
+.trend-table th[scope='row'] {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.trend-bar-cell {
+  width: 30%;
+  min-width: 80px;
+}
+
+.trend-bar {
+  display: block;
+  height: 10px;
+  background: var(--series);
+  border-radius: 0 4px 4px 0;
+}
+
+.leak-trend {
+  display: flex;
+  gap: 12px;
+  padding: 5px 8px;
+}
+
+.leak-trend[data-direction='better'] .leak-cost {
+  color: var(--sent);
+}
+
+.leak-trend[data-direction='worse'] .leak-cost {
+  color: var(--error);
+}
+
+.leak-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leak {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  padding: 5px 8px;
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.leak:hover {
+  background: var(--bg-hover);
+}
+
+.leak[aria-pressed='true'] {
+  background: var(--bg-selected);
+  border-color: var(--border);
+}
+
+.leak-text {
+  flex: 1;
+}
+
+.leak-count {
+  color: var(--text-muted);
+}
+
+.leak-cost {
+  min-width: 64px;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.leak-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.pot-limit {
+  width: 52px;
+  height: 22px;
+  margin: 0 4px;
+  padding: 0 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
 }
 
 .gto-latest > .note {

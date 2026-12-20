@@ -5,10 +5,14 @@
   "description": "Inspect WebSocket connections and frames live in a DevTools panel.",
   "minimum_chrome_version": "125",
   "permissions": [
-    "debugger"
+    "debugger",
+    "storage"
   ],
   "host_permissions": [
     "http://127.0.0.1:3737/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*"
   ],
   "devtools_page": "devtools.html",
   "action": {

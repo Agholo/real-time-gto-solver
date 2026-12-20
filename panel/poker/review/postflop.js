@@ -22,7 +22,9 @@ const SOLVE_LIMITS = { target: 1, max_iterations: 100 };
 const defaultWait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * @typedef {{ status: 'queued', job: object, position: string }
+ * A flop that is `queued` is solved as soon as GTOpen is free; one that is `held` waits until the player
+ * asks for it, because its pot was under their limit.
+ * @typedef {{ status: 'queued' | 'held', job: object, position: string }
  *   | { status: 'reviewed', decisions: import('./decision.js').ReviewedDecision[], stoppedBecause: string | null,
  *       accuracy: number | null }  `accuracy`: how close the flop solve got, in percent of the pot
  *   | { status: 'skipped' | 'failed', reason: string }} FlopReview
@@ -53,6 +55,20 @@ export async function planFlopReview(hand, walk, config, flopSetup, jobId) {
   // `added` is a note for GTOpen's own page; its server takes no such field.
   const { added: _added, ...sendable } = job;
   return { status: 'queued', job: { ...sendable, id: jobId }, position: job.spot.positions[job.hero] };
+}
+
+/** The pot at the flop of a hand that waits for its solve, in big blinds. */
+export const flopPotOf = (flop) => flop.job.spot.starting_pot;
+
+/**
+ * Keeps a flop out of the queue when its pot is under the player's limit: a flop solve is slow, and the
+ * small pots matter least.
+ * @param {FlopReview | null} flop
+ * @param {number} minPot big blinds
+ * @returns {FlopReview | null}
+ */
+export function heldIfSmall(flop, minPot) {
+  return flop?.status === 'queued' && flopPotOf(flop) < minPot ? { ...flop, status: 'held' } : flop;
 }
 
 /**

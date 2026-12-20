@@ -15,10 +15,13 @@ const sum = (values) => values.reduce((total, value) => total + value, 0);
 export const userKeyOf = (playerId) => playerId.split('_')[0];
 
 export function createPokerTracker() {
-  /** player id -> display name (null when the server sent none) */
-  const players = new Map();
+  // user key -> display name. Kept by user, not by the id of one sitting: a player who leaves and comes
+  // back gets a new id, and a name learned late should show on the hands played before it.
+  const names = new Map();
   /** player id -> chips in front of a seated player, as of the latest message */
   const tableStacks = new Map();
+  // The users at the table right now: everybody the table listed, dealt in or saw act, less those who left.
+  const seated = new Set();
   let hands = [];
   let current = null;
   let heroPrefix = null;
@@ -34,13 +37,30 @@ export function createPokerTracker() {
 
   function addPlayer(client) {
     if (typeof client?.id !== 'string') return;
-    players.set(client.id, client.user?.name ?? null);
+    rememberName(userKeyOf(client.id), client.user?.name);
     setStack(client.id, client.cash);
+    seated.add(userKeyOf(client.id));
     identityVersion += 1;
   }
 
+  // Returns whether this told us something new.
+  function rememberName(userKey, name) {
+    if (typeof name !== 'string' || name === '' || names.get(userKey) === name) return false;
+    names.set(userKey, name);
+    identityVersion += 1;
+    return true;
+  }
+
+  // Somebody writing in the chat is named there too, which helps when the table introduced them before
+  // recording began. A chat user's id is the user part of a player id.
+  function rememberChatter(user) {
+    return user?.id !== undefined && rememberName(String(user.id), user.name);
+  }
+
   function setStack(playerId, chips) {
-    if (typeof playerId === 'string' && typeof chips === 'number') tableStacks.set(playerId, chips);
+    if (typeof playerId !== 'string' || typeof chips !== 'number') return;
+    tableStacks.set(playerId, chips);
+    seated.add(userKeyOf(playerId));
   }
 
   // Runs for every table message, so stacks stay current even between tracked hands.
@@ -61,6 +81,7 @@ export function createPokerTracker() {
         for (const win of message.wins ?? []) win.winners.forEach((winner) => setStack(winner.id, winner.cash));
         return true;
       case 'table_user_left':
+        if (typeof message.client === 'string') seated.delete(userKeyOf(message.client));
         return tableStacks.delete(message.client);
       default:
         return false;
@@ -78,6 +99,7 @@ export function createPokerTracker() {
   }
 
   function startHand(message, at) {
+    for (const playerId of message.players ?? []) seated.add(userKeyOf(playerId));
     current = {
       id: message.match_id,
       number: hands.length + 1,
@@ -181,7 +203,13 @@ export function createPokerTracker() {
   };
 
   const tableEvents = {
-    room_table_entered: (message) => (message.table?.clients ?? []).forEach(addPlayer),
+    room_table_entered: (message) => {
+      // Sitting down at a table, this one or another after a switch: the list it sends is who is here now.
+      seated.clear();
+      tableStacks.clear();
+      (message.table?.clients ?? []).forEach(addPlayer);
+      (message.chat_messages ?? []).forEach((chat) => rememberChatter(chat.user));
+    },
     table_user_entered: (message) => addPlayer(message.client),
     game_started: startHand,
     game_start_move: (message) => {
@@ -196,6 +224,8 @@ export function createPokerTracker() {
       setHero(message.client.id);
       return true;
     }
+    // The chat is busy; it only matters to the views when it names somebody new.
+    if (message.name === 'chat_message') return rememberChatter(message.msg?.user) || stacksChanged;
     if (Object.hasOwn(tableEvents, message.name)) {
       tableEvents[message.name](message, at);
       return true;
@@ -253,11 +283,29 @@ export function createPokerTracker() {
       hands = [];
       current = null;
     },
+    /** The finished hands and who played them, as plain data to keep for later. */
+    snapshot: () => ({ hands: hands.filter((hand) => hand.finished), players: [...names], heroPrefix }),
+    /** Takes the place of whatever the tracker holds with what `snapshot` returned earlier. */
+    restore(saved) {
+      hands = saved.hands;
+      current = null;
+      names.clear();
+      // A session saved earlier listed names by player id; the user part of it is the same key.
+      saved.players.forEach(([playerId, name]) => rememberName(userKeyOf(playerId), name));
+      tableStacks.clear();
+      // A session put away has no table any more; the players of its last hand stand for it.
+      seated.clear();
+      for (const playerId of hands.at(-1)?.playerIds ?? []) seated.add(userKeyOf(playerId));
+      heroPrefix = saved.heroPrefix;
+      identityVersion += 1;
+    },
     getHands: () => hands,
     getSummary,
     resultOf,
     isHero,
-    playerName: (playerId) => players.get(playerId) ?? null,
+    playerName: (playerId) => names.get(userKeyOf(playerId)) ?? null,
+    /** Whether the player is at the table now (for a saved session: was in its last hand). */
+    isSeated: (playerId) => seated.has(userKeyOf(playerId)),
     /** Chips in front of a seated player right now, or null once they have left or if never seen. */
     stackOf: (playerId) => tableStacks.get(playerId) ?? null,
     /** Changes when names or the player's own identity change, so cached rows can be redrawn. */

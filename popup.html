@@ -37,6 +37,38 @@
         font: inherit;
         font-weight: 600;
       }
+
+      form {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+      }
+
+      label {
+        display: block;
+        margin-bottom: 4px;
+        font-weight: 600;
+      }
+
+      .row {
+        display: flex;
+        gap: 6px;
+      }
+
+      input {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+      }
+
+      button {
+        font: inherit;
+      }
+
+      .hint {
+        margin: 6px 0 0;
+        opacity: 0.75;
+      }
     </style>
   </head>
   <body>
@@ -49,5 +81,16 @@
       <li>Choose the <strong>WebSockets</strong> panel. It may be under the <strong>»</strong> overflow.</li>
       <li>Press <strong>Reload page</strong> in the panel to capture sockets from their handshake.</li>
     </ol>
+    <form id="gtopen-form">
+      <label for="gtopen-address">GTOpen address</label>
+      <div class="row">
+        <input id="gtopen-address" type="text" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:3737" />
+        <button type="submit">Save</button>
+      </div>
+      <p id="gtopen-status" class="hint" role="status">
+        Where the hand review reaches GTOpen. Leave it as it is for GTOpen on this computer.
+      </p>
+    </form>
+    <script type="module" src="popup.js"></script>
   </body>
 </html>

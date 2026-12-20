@@ -27,12 +27,24 @@ export function createStore({ maxFrames = DEFAULT_MAX_FRAMES } = {}) {
   }
 
   function addFrame(connection, direction, at, fields) {
-    const frame = { id: nextFrameId, connectionKey: connection.key, direction, at, ...fields };
+    const frame = { id: nextFrameId, connectionKey: connection.key, direction, at, ...timingOf(connection, direction, at), ...fields };
     nextFrameId += 1;
     frames.push(frame);
     if (direction === 'sent') connection.sent += 1;
     if (direction === 'received') connection.received += 1;
     return frame;
+  }
+
+  // How long the socket had been quiet, and for the first frame received after one was sent, how long
+  // that took: the nearest a socket has to a response time. Both are kept on the connection as it goes.
+  function timingOf(connection, direction, at) {
+    const sinceLast = connection.lastFrameAt === undefined ? null : at - connection.lastFrameAt;
+    const isFirstReply = direction === 'received' && connection.awaitingReplySince !== undefined;
+    const replyAfter = isFirstReply ? at - connection.awaitingReplySince : null;
+    connection.lastFrameAt = at;
+    if (direction === 'sent') connection.awaitingReplySince = at;
+    if (isFirstReply) delete connection.awaitingReplySince;
+    return { sinceLast, replyAfter };
   }
 
   function addDataFrame(connection, direction, at, response) {
@@ -118,9 +130,9 @@ export function createStore({ maxFrames = DEFAULT_MAX_FRAMES } = {}) {
     getConnection: (key) => connections.get(key),
     toJSON: () => ({
       exportedAt: new Date().toISOString(),
-      connections: [...connections.values()],
-      // Derived fields are rebuilt from the payload on import.
-      frames: frames.map(({ text, textOffset, label, ...frame }) => frame),
+      connections: [...connections.values()].map(({ lastFrameAt, awaitingReplySince, ...connection }) => connection),
+      // Derived fields are rebuilt from the payload and the times on import.
+      frames: frames.map(({ text, textOffset, label, sinceLast, replyAfter, ...frame }) => frame),
     }),
   };
 }

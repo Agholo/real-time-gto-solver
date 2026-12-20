@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { base64ToBytes, byteSize, findEmbeddedJson, formatSize, hexDump, parseText, previewOf } from '../panel/decode.js';
+import { base64ToBytes, byteSize, findEmbeddedJson, formatGap, formatSize, hexDump, parseText, previewOf } from '../panel/decode.js';
 
 test('byteSize counts UTF-8 bytes for text frames', () => {
   assert.equal(byteSize('abc', false), 3);
@@ -89,4 +89,8 @@ test('previewOf shows the JSON of a wrapped binary frame, led by its message nam
   const frame = { direction: 'received', isBinary: true, payload: 'AAA=', text: '{"name":"game_end","pot":5}', label: 'game_end' };
   assert.equal(previewOf(frame), 'game_end  {"name":"game_end","pot":5}');
   assert.equal(previewOf({ ...frame, label: undefined }), '{"name":"game_end","pot":5}');
+});
+
+test('formatGap keeps a length of time short enough for a column', () => {
+  assert.deepEqual([null, 0, 85, 999.6, 1000, 2400, 59900, 180000].map(formatGap), ['', '0 ms', '85 ms', '1.0 s', '1.0 s', '2.4 s', '59.9 s', '3 min']);
 });
