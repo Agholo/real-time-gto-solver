@@ -198,13 +198,22 @@ function flopNotesOf(postflop) {
 
 /** @param {ReviewedDecision} decision */
 function renderDecision(decision, handClass) {
+  return el('li', { class: decision.isCounted ? 'decision decision-costly' : 'decision' }, [
+    el('strong', { text: `${decision.street} · ${decision.position}` }),
+    ` ${describeDecision(decision, handClass)}`,
+  ]);
+}
+
+/**
+ * The review of one decision in a sentence or two: what was played, how the solve plays the hand, the cost.
+ * @param {ReviewedDecision} decision
+ * @param {string} handClass
+ */
+export function describeDecision(decision, handClass) {
   const mix = decision.solverMix
     ? `GTOpen plays ${handClass} here: ${mixText(decision.solverMix)}.`
     : `GTOpen’s solve does not bring ${handClass} to this spot.`;
-  return el('li', { class: decision.isCounted ? 'decision decision-costly' : 'decision' }, [
-    el('strong', { text: `${decision.street} · ${decision.position}` }),
-    ` You played ${decision.played}. ${mix} ${verdictOf(decision)}`,
-  ]);
+  return `You played ${decision.played}. ${mix} ${verdictOf(decision)}`;
 }
 
 function verdictOf(decision) {

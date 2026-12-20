@@ -708,3 +708,33 @@ test('the preflop chart counts what was played with each starting hand in a spot
   assert.equal(cell.solverMix.length, 3);
   assert.equal(chartFor(tracker.getHands(), reviewer.get, 'BB|nothing').size, 0);
 });
+
+test('a replay walks a hand step by step and puts the review on the player’s own actions', async () => {
+  const { replaySteps } = await import('../panel/poker/replay.js');
+  const tracker = createPokerTracker();
+  playFlopHand(tracker);
+  const [hand] = tracker.getHands();
+  const decisions = [{ street: 'Preflop', isCounted: false }, { street: 'Flop', isCounted: true }];
+  const steps = replaySteps(hand, tracker.isHero, decisions);
+
+  assert.deepEqual(steps.map((step) => `${step.street} ${step.action ? `${step.action.kind} ${step.action.amount}` : 'deal'} pot ${step.pot}`), [
+    'Preflop deal pot 0',
+    'Preflop blind 500 pot 500',
+    'Preflop blind 1000 pot 1500',
+    'Preflop raise 2000 pot 3500',
+    'Preflop call 1500 pot 5000',
+    'Flop deal pot 5000',
+    'Flop check 0 pot 5000',
+    'Flop bet 1650 pot 6650',
+    'Flop fold 0 pot 6650',
+  ]);
+  // The blind is no decision; the raise and the flop bet are, each with its own review.
+  assert.deepEqual(steps.map((step) => step.decision?.street ?? null), [null, null, null, 'Preflop', null, null, null, 'Flop', null]);
+  assert.deepEqual(steps.at(-1).players, [
+    { playerId: HERO, stack: 95850, bet: 1650, hasFolded: false },
+    { playerId: ANNA, stack: 97500, bet: 0, hasFolded: true },
+  ]);
+  assert.deepEqual([steps[5].board, steps[0].board, steps.at(-1).isEnd, steps[0].isEnd], [[10, 20, 30], [], true, false]);
+  // Without a review the steps are the same, with no verdicts.
+  assert.equal(replaySteps(hand, tracker.isHero).every((step) => step.decision === null), true);
+});

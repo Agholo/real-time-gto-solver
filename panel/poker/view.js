@@ -8,15 +8,17 @@ import { renderNetChart } from './chart.js';
 import { formatChips, formatSignedChips } from './format.js';
 import { toHandHistory } from './hand-history.js';
 import { createPlayersTable } from './players-table.js';
+import { renderReplay } from './replay-view.js';
+import { replaySteps, STREET_OF_ROUND } from './replay.js';
+import { decisionsOf } from './review/decision.js';
 import { findLeaks } from './review/leaks.js';
 import { renderRangeChart } from './review/range-chart-view.js';
 import { chartFor, preflopSpots } from './review/range-chart.js';
 import { createReviewControls } from './review/review-controls.js';
-import { renderHandReview, renderReviewPanel } from './review/review-view.js';
+import { describeDecision, renderHandReview, renderReviewPanel } from './review/review-view.js';
 import { computePlayerStats } from './stats.js';
 
 const MAX_HANDS_SHOWN = 200;
-const STREET_NAME = { 1: 'Preflop', 2: 'Flop', 3: 'Turn', 4: 'River', 5: 'Showdown' };
 const STATUS_LABEL = { watching: 'Watching', playing: 'In progress', unknown: 'Result unknown' };
 const EMPTY_TEXT = 'No hands yet. A hand appears here once its first deal is captured.';
 
@@ -35,6 +37,8 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
   let pickedLeakKey = null;
   // The preflop spot the chart of starting hands is drawn for; the one met most often until one is picked.
   let pickedSpotKey = null;
+  // The hand being walked through step by step, and the step shown; null while none is.
+  let replay = null;
   // The chart folds away; a redraw must leave it as the player left it.
   let isRangeChartOpen = false;
 
@@ -161,6 +165,37 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     render();
   }
 
+  // Opens the replay of a hand, moves it to another step, or closes it (no hand).
+  function showReplay(hand, index = 0) {
+    for (const changed of [replay?.hand, hand]) if (changed) rowCache.delete(changed);
+    replay = hand ? { hand, index } : null;
+    render();
+    // The redraw made a new element; the arrow keys go to the one that has the focus.
+    container.querySelector('.replay')?.focus({ preventScroll: true });
+  }
+
+  function renderReplayOf(hand) {
+    const review = reviewer.get(hand);
+    const isReviewed = review?.status === 'reviewed';
+    return renderReplay({
+      hand,
+      steps: replaySteps(hand, tracker.isHero, isReviewed ? decisionsOf(review) : []),
+      index: replay.index,
+      nameOf,
+      isHero: tracker.isHero,
+      describeAction,
+      describeDecision: (decision) => describeDecision(decision, review.handClass),
+      onStep: (index) => showReplay(hand, index),
+      onClose: () => showReplay(null),
+    });
+  }
+
+  function renderReplayButton(hand) {
+    const button = el('button', { type: 'button', class: 'export-hands', text: 'Replay', title: 'Walk through this hand one action at a time' });
+    button.addEventListener('click', () => showReplay(hand));
+    return button;
+  }
+
   function rowFor(hand) {
     // A hand still being played changes with every message, so only finished hands are kept.
     if (!hand.finished) return renderHand(hand);
@@ -182,13 +217,20 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
         el('h3', { class: 'hand-title', text: `Hand ${hand.number}` }),
         el('span', { class: 'hand-meta', text: `${formatTime(hand.startedAt)}${blinds} · ${hand.playerIds.length} players` }),
         el('span', { class: 'hand-result', text: resultText }),
+        ...(hand.finished && replay?.hand !== hand ? [renderReplayButton(hand)] : []),
       ]),
+      ...(replay?.hand === hand ? [renderReplayOf(hand)] : renderHandBody(hand)),
+    ]);
+  }
+
+  function renderHandBody(hand) {
+    return [
       renderTable(hand),
       renderStacks(hand),
       el('ol', { class: 'streets' }, hand.streets.filter(hasContent).map(renderStreet)),
       ...renderOutcome(hand),
       ...renderHandReview(reviewer.get(hand)),
-    ]);
+    ];
   }
 
   const isHeroFold = (action) => action.kind === 'fold' && tracker.isHero(action.playerId);
@@ -227,7 +269,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
       ]);
     });
     return el('li', { class: 'street' }, [
-      el('span', { class: 'label street-name', text: STREET_NAME[street.round] ?? `Round ${street.round}` }),
+      el('span', { class: 'label street-name', text: STREET_OF_ROUND[street.round] ?? `Round ${street.round}` }),
       el('span', { class: 'street-cards' }, street.cards.map(renderCard)),
       el('ul', { class: 'actions' }, actions),
     ]);

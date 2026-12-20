@@ -50,6 +50,11 @@ toolbar. The Poker view rebuilds the game from the table's messages:
 - a hand history, newest first: your cards, the board, each player's stack when the hand began, every action
   street by street, the winner and any cards shown at showdown
 
+**Replay** on a finished hand walks through it one step at a time: each card dealt and each action, with the
+pot, every stack and what each player has put in on the street. **Back** and **Next**, or the left and right
+arrow keys, move through it. On a reviewed hand, your own actions show what the review said, with a red edge
+when the action cost something, and **Next mistake** jumps to the next one that did.
+
 It shows only what the game table itself shows you. The server also sends a strength rating for every
 player's hand when a hand ends, folded hands included; the view does not read it.
 

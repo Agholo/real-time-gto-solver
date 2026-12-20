@@ -940,6 +940,57 @@ th[aria-sort='descending'] .sort::after {
   list-style: none;
 }
 
+.replay {
+  margin-top: 8px;
+}
+
+.replay-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.replay-seats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.replay-seat {
+  display: grid;
+  grid-template-columns: minmax(90px, 1.2fr) 1fr 1fr 1.6fr;
+  gap: 8px;
+  padding: 3px 8px;
+  border-left: 3px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-seat-hero {
+  font-weight: 600;
+}
+
+.replay-seat-folded {
+  color: var(--text-muted);
+}
+
+.replay-seat-acting {
+  background: var(--bg-selected);
+  border-left-color: var(--accent);
+}
+
+.replay-verdict {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--sent);
+  background: var(--bg-raised);
+}
+
+.replay-verdict[data-verdict='costly'] {
+  border-left-color: var(--error);
+}
+
 .range-chart > summary {
   cursor: pointer;
 }
