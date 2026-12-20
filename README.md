@@ -109,6 +109,10 @@ before the flop always, and on the flop, turn and river when you ask for it. The
   your play)
 - what that hand cost, with a red edge when it cost something and a green one when it did not
 - the session's totals: hands reviewed, total cost and the costliest hand
+- the session's leaks: the same kind of mistake from the same seat, added up and listed costliest first,
+  such as "BB: folding before the flop where the solve calls, 6 times, 3.20 bb". Click a leak to narrow
+  the hand history to the hands it happened in, and **Show all hands** to see every hand again. Open a
+  saved session to read the leaks of an earlier one.
 
 For every finished hand you were dealt into, it walks the hand down the game that is open in GTOpen's
 Preflop Lab and also shows, under the hand in the hand history:

@@ -1,7 +1,7 @@
 // One checked decision in the shape the views show, before and after the flop alike.
 // GTOpen describes both kinds of decision the same way, so one reader serves both.
 
-import { bestAction, counted, mixOf, STREET_NAME } from '../../vendor/gtopen/hand_check.js';
+import { bestAction, counted, mistakeKind, mixOf, STREET_NAME } from '../../vendor/gtopen/hand_check.js';
 
 const MIN_SHARE_SHOWN = 0.005;
 
@@ -17,6 +17,8 @@ const MIN_SHARE_SHOWN = 0.005;
  * @property {number | null} cost big blinds given up against the best action; null when no values are known
  * @property {boolean} isCounted false when the cost is noise or the action is part of the solve's own mix
  * @property {boolean} isRare the action is one the solve hardly ever takes here, so its cost is rough
+ * @property {{ key: string, text: string } | null} mistake the kind of mistake, for adding the same ones up:
+ *   `text` reads "folding before the flop where the solve calls". Null when the decision cost nothing.
  */
 
 /**
@@ -39,6 +41,7 @@ export function summariseDecision(decision, { position, playedShare }) {
     isCounted: counted(decision) > 0,
     // Before the flop GTOpen marks such a play `rough`; after it, `aside` (it solved the line on its own).
     isRare: Boolean(decision.rough || decision.aside),
+    mistake: mistakeKind(decision, playedShare),
   };
 }
 
@@ -47,6 +50,9 @@ function shares(mix, actions) {
     .map((action, index) => ({ label: action.label, kind: action.kind, share: mix[index] ?? 0 }))
     .filter(({ share }) => share >= MIN_SHARE_SHOWN);
 }
+
+/** Every decision checked in a hand, in the order it was played. */
+export const decisionsOf = (review) => [...review.decisions, ...(review.postflop?.decisions ?? [])];
 
 /** What the counted decisions cost in all, in big blinds. */
 export function totalCost(decisions) {

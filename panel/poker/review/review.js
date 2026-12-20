@@ -9,7 +9,7 @@ import { className, gameNotes, walkPreflop } from '../../vendor/gtopen/hand_chec
 import { readHand } from '../../vendor/gtopen/hand_history.js';
 import { RARE_STEP } from '../../vendor/gtopen/preflop_reach.js';
 import { toHandHistory } from '../hand-history.js';
-import { summariseDecision, totalCost } from './decision.js';
+import { decisionsOf, summariseDecision, totalCost } from './decision.js';
 import { closestGame, createGameLibrary, effectiveStack } from './game-library.js';
 import { FLOP_SESSION, flopPotOf, heldIfSmall, planFlopReview, readFlopResult, runFlopChecks } from './postflop.js';
 
@@ -260,7 +260,7 @@ function asKept(review) {
 
 // The cost of a review is that of every decision checked so far, on any street.
 function withCost(review) {
-  return { ...review, cost: totalCost([...review.decisions, ...(review.postflop?.decisions ?? [])]) };
+  return { ...review, cost: totalCost(decisionsOf(review)) };
 }
 
 // Why the walk down the solved game stopped before the hand's preflop play did.

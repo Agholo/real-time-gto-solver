@@ -3,6 +3,7 @@
 
 import { el } from '../../dom.js';
 import { renderCard } from '../card-view.js';
+import { decisionsOf } from './decision.js';
 import { summariseReviews } from './review.js';
 
 const NO_REVIEWS_TEXT =
@@ -15,8 +16,7 @@ const VERDICT_TEXT = { fine: 'No cost counted', none: 'Not reviewed' };
 const formatBb = (amount) => `${amount.toFixed(2)} bb`;
 const formatShare = (share) => `${Math.round(share * 100)}%`;
 const mixText = (mix) => mix.map(({ label, share }) => `${label} ${formatShare(share)}`).join(', ');
-// Every decision checked in a hand, in the order it was played.
-const decisionsOf = (review) => [...review.decisions, ...(review.postflop?.decisions ?? [])];
+const MAX_LEAKS_SHOWN = 5;
 
 /**
  * @typedef {import('./review.js').HandReview} HandReview
@@ -24,13 +24,24 @@ const decisionsOf = (review) => [...review.decisions, ...(review.postflop?.decis
  */
 
 /**
- * The review panel: its controls, the latest reviewed hand in full and the session's totals.
- * @param {{ hands: object[], reviewOf: (hand: object) => HandReview | undefined, note: string, controls: Node[] }} options
+ * The review panel: its controls, the latest reviewed hand in full, the session's totals and its leaks.
+ * @param {object} options
+ * @param {object[]} options.hands
+ * @param {(hand: object) => HandReview | undefined} options.reviewOf
+ * @param {string} options.note
+ * @param {Node[]} options.controls
+ * @param {import('./leaks.js').Leak[]} options.leaks costliest first
+ * @param {string | null} options.pickedLeakKey the leak whose hands the hand history is showing
+ * @param {(leak: import('./leaks.js').Leak) => void} options.onPickLeak
  */
-export function renderReviewPanel({ hands, reviewOf, note, controls }) {
+export function renderReviewPanel({ hands, reviewOf, note, controls, leaks, pickedLeakKey, onPickLeak }) {
   const latest = hands.findLast((hand) => reviewOf(hand));
   const results = latest
-    ? [renderLatest(latest, reviewOf(latest)), renderTotals(summariseReviews(hands, reviewOf))]
+    ? [
+        renderLatest(latest, reviewOf(latest)),
+        renderTotals(summariseReviews(hands, reviewOf)),
+        ...renderLeaks(leaks, pickedLeakKey, onPickLeak),
+      ]
     : [el('p', { class: 'note', text: NO_REVIEWS_TEXT })];
   return el('section', { class: 'gto', 'aria-label': 'GTOpen review' }, [
     el('div', { class: 'hands-head' }, [
@@ -118,6 +129,27 @@ function renderTotals({ reviewed, cost, costliest }) {
   return el('dl', { class: 'gto-totals' }, totals.map(([label, value]) =>
     el('div', { class: 'gto-total' }, [el('dt', { class: 'label', text: label }), el('dd', { text: value })]),
   ));
+}
+
+// The same mistake from the same seat, added up. Picking one narrows the hand history to its hands.
+function renderLeaks(leaks, pickedLeakKey, onPickLeak) {
+  if (leaks.length === 0) return [];
+  const rows = leaks.slice(0, MAX_LEAKS_SHOWN).map((leak) => {
+    const button = el('button', { type: 'button', class: 'leak', 'aria-pressed': String(leak.key === pickedLeakKey) }, [
+      el('span', { class: 'leak-text' }, [el('strong', { text: leak.position }), `: ${leak.text}`]),
+      el('span', { class: 'leak-count', text: leak.times === 1 ? 'once' : `${leak.times} times` }),
+      el('span', { class: 'leak-cost', text: formatBb(leak.cost) }),
+    ]);
+    button.addEventListener('click', () => onPickLeak(leak));
+    return el('li', {}, [button]);
+  });
+  return [
+    el('section', { class: 'leaks', 'aria-label': 'Leaks' }, [
+      el('h3', { class: 'poker-heading', text: 'Leaks: the same mistake, added up' }),
+      el('ol', { class: 'leak-list' }, rows),
+      ...(leaks.length > MAX_LEAKS_SHOWN ? [el('p', { class: 'note', text: `The ${MAX_LEAKS_SHOWN} costliest of ${leaks.length}.` })] : []),
+    ]),
+  ];
 }
 
 /**

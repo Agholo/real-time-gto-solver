@@ -179,6 +179,7 @@ test('reviews the player’s preflop decision in a finished hand', async () => {
       cost: 0.1,
       isCounted: true,
       isRare: false,
+      mistake: { key: 'pre:raise:call', text: 'raising before the flop where the solve calls' },
     },
   );
   assert.equal(Math.round(review.cost * 100) / 100, 0.1);
@@ -333,6 +334,7 @@ test('with the flop included, a hand that saw one waits for GTOpen and then gets
         cost: 0.5,
         isCounted: true,
         isRare: false,
+        mistake: { key: '0:bet:check', text: 'betting on the flop where the solve checks' },
       },
     ],
     stoppedBecause: null,
@@ -630,4 +632,23 @@ test('a session is kept as plain data and comes back with its hands, players and
   assert.equal(laterReviewer.get(second).postflop.status, 'skipped');
   // Saving the same hands again gives the same id, so it replaces the earlier copy.
   assert.equal(buildSession(laterTracker, laterReviewer).id, stored.id);
+});
+
+test('leaks add up the same mistake from the same seat, costliest first, with the hands it happened in', async () => {
+  const { findLeaks } = await import('../panel/poker/review/leaks.js');
+  const tracker = createPokerTracker();
+  playHand(tracker);
+  playFlopHand(tracker);
+  playHand(tracker, { dealtIn: false });
+  const reviewer = createHandReviewer(fakeClient());
+  assert.deepEqual(findLeaks(tracker.getHands(), reviewer.get), []);
+
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true });
+  await reviewer.reviewFlops(tracker.getHands(), { wait: noWait });
+  const [first, second] = tracker.getHands();
+  const leaks = findLeaks(tracker.getHands(), reviewer.get).map((leak) => ({ ...leak, cost: Math.round(leak.cost * 100) / 100 }));
+  assert.deepEqual(leaks, [
+    { key: 'SB|0:bet:check', position: 'SB', text: 'betting on the flop where the solve checks', times: 1, cost: 0.5, hands: [second] },
+    { key: 'SB|pre:raise:call', position: 'SB', text: 'raising before the flop where the solve calls', times: 2, cost: 0.2, hands: [first, second] },
+  ]);
 });

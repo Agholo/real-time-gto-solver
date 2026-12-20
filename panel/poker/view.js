@@ -8,6 +8,7 @@ import { renderNetChart } from './chart.js';
 import { formatChips, formatSignedChips } from './format.js';
 import { toHandHistory } from './hand-history.js';
 import { createPlayersTable } from './players-table.js';
+import { findLeaks } from './review/leaks.js';
 import { createReviewControls } from './review/review-controls.js';
 import { renderHandReview, renderReviewPanel } from './review/review-view.js';
 import { computePlayerStats } from './stats.js';
@@ -28,6 +29,8 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
   let rowCache = new WeakMap();
   let cachedIdentity = tracker.getIdentityVersion();
   let exportNote = '';
+  // The leak whose hands the hand history is narrowed to, or null for every hand.
+  let pickedLeakKey = null;
   const reviewControls = createReviewControls({
     tracker,
     reviewer,
@@ -64,6 +67,8 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     }
     const summary = tracker.getSummary();
     const playerStats = computePlayerStats(hands);
+    const leaks = findLeaks(hands, reviewer.get);
+    const pickedLeak = leaks.find((leak) => leak.key === pickedLeakKey) ?? null;
     container.replaceChildren(
       renderTiles(summary),
       renderReviewPanel({
@@ -71,27 +76,44 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
         reviewOf: reviewer.get,
         note: reviewControls.getNote(),
         controls: reviewControls.render(),
+        leaks,
+        pickedLeakKey: pickedLeak?.key ?? null,
+        onPickLeak: (leak) => {
+          pickedLeakKey = leak.key === pickedLeakKey ? null : leak.key;
+          render();
+        },
       }),
       ...renderChartSection(summary.series),
       ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
-      renderHandList(hands),
+      renderHandList(pickedLeak?.hands ?? hands, pickedLeak),
     );
   }
 
-  function renderHandList(hands) {
+  function renderHandList(hands, pickedLeak) {
     const shown = hands.slice(-MAX_HANDS_SHOWN).reverse();
     const rows = shown.map(rowFor);
     if (hands.length > shown.length) {
       rows.push(el('p', { class: 'note', text: `Showing the latest ${MAX_HANDS_SHOWN} of ${hands.length} hands.` }));
     }
+    const leakNote = pickedLeak ? [renderLeakNote(pickedLeak)] : [];
     return el('section', { class: 'hands', 'aria-label': 'Hand history' }, [
       el('div', { class: 'hands-head' }, [
         el('h2', { class: 'poker-heading', text: 'Hand history' }),
         el('span', { class: 'hands-tools' }, [renderExportButton()]),
       ]),
       ...(exportNote ? [el('p', { class: 'note', role: 'status', text: exportNote })] : []),
+      ...leakNote,
       ...rows,
     ]);
+  }
+
+  function renderLeakNote(leak) {
+    const showAll = el('button', { type: 'button', class: 'export-hands', text: 'Show all hands' });
+    showAll.addEventListener('click', () => {
+      pickedLeakKey = null;
+      render();
+    });
+    return el('p', { class: 'note leak-note' }, [`Only the hands of one leak. ${leak.position}: ${leak.text}. `, showAll]);
   }
 
   function renderExportButton() {
