@@ -5,6 +5,7 @@ import { renderDetail } from './detail.js';
 import { downloadText } from './dom.js';
 import { createFrameList } from './frame-list.js';
 import { exportToEvents } from './import.js';
+import { readAddress } from './poker/review/gtopen-address.js';
 import { createGtopenClient } from './poker/review/gtopen-client.js';
 import { createHandReviewer } from './poker/review/review.js';
 import { createPokerTracker } from './poker/tracker.js';
@@ -38,7 +39,8 @@ const viewPanes = { frames: byId('frames-view'), poker: byId('poker-view') };
 
 const store = createStore();
 const pokerTracker = createPokerTracker();
-const pokerView = createPokerView(viewPanes.poker, pokerTracker, createHandReviewer(createGtopenClient()));
+const gtopenClient = createGtopenClient({ baseUrl: await readAddress() });
+const pokerView = createPokerView(viewPanes.poker, pokerTracker, createHandReviewer(gtopenClient));
 const transport = await createTransport();
 const filters = { connectionKey: null, direction: 'all', text: '' };
 

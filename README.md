@@ -158,8 +158,18 @@ What it needs and what it does not do:
   matched it also calls `/api/preflop/saves`, `save` and `load`.
 - Hands in progress are never sent. This is a review for after the hand.
 
-The server address is `http://127.0.0.1:3737`, GTOpen's default; the extension has permission for that
-address only. The check itself is GTOpen's own code, copied into `panel/vendor/gtopen/` (Apache License 2.0,
+The server address is `http://127.0.0.1:3737`, GTOpen's default, and the extension starts with permission
+for that address only.
+
+To use GTOpen on another computer, a PC with an NVIDIA card for one, where a flop takes seconds:
+
+1. Start GTOpen there with `GTOPEN_HOST=0.0.0.0`, so it answers other computers. Its API has no password:
+   do this on a network you trust, never one that is open to the internet.
+2. Click the extension's toolbar button, type that computer's address under **GTOpen address** (such as
+   `192.168.1.20`; the port is 3737 unless you give one) and press **Save**. Chrome asks to allow the
+   extension to reach that address.
+3. Close and reopen DevTools.
+ The check itself is GTOpen's own code, copied into `panel/vendor/gtopen/` (Apache License 2.0,
 see the note there for the version and how to update it).
 
 ## How it works

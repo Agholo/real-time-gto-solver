@@ -576,3 +576,25 @@ test('the client turns failures into errors with a status and a short reason', a
   await assert.rejects(failing(async () => jsonResponse('no preflop game built yet\nmore', 400)), { status: 400, message: 'no preflop game built yet' });
   await assert.rejects(failing(async () => jsonResponse('', 500)), { status: 500, message: 'GTOpen answered with status 500' });
 });
+
+test('a GTOpen address is reduced to an http host and port, and anything else is refused', async () => {
+  const { normaliseAddress, permissionFor } = await import('../panel/poker/review/gtopen-address.js');
+  assert.equal(normaliseAddress('192.168.1.20'), 'http://192.168.1.20:3737');
+  assert.equal(normaliseAddress(' http://gaming-pc:4000/ '), 'http://gaming-pc:4000');
+  assert.equal(normaliseAddress('HTTP://Gaming-PC'), 'http://gaming-pc:3737');
+  assert.equal(normaliseAddress('127.0.0.1:3737'), 'http://127.0.0.1:3737');
+  for (const refused of ['', '   ', 'https://gaming-pc', 'ftp://gaming-pc', 'javascript:alert(1)', 'http://user:pass@gaming-pc', 'http://gaming-pc/api', 'http://gaming-pc/?x=1', 'http://gaming-pc/#x', 'http://']) {
+    assert.equal(normaliseAddress(refused), null, refused);
+  }
+  assert.equal(permissionFor('http://192.168.1.20:3737'), 'http://192.168.1.20/*');
+});
+
+test('the client calls the address it is given', async () => {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    return jsonResponse({ config: { positions: [] } });
+  };
+  await createGtopenClient({ baseUrl: 'http://192.168.1.20:3737', fetchImpl }).game();
+  assert.deepEqual(urls, ['http://192.168.1.20:3737/api/preflop/session']);
+});

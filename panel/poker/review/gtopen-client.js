@@ -5,8 +5,7 @@
 // Matching stack depth saves the open game and opens saved ones in its place.
 
 import { readSeatGame, readSeatView } from '../../vendor/gtopen/seat_names.js';
-
-export const DEFAULT_BASE_URL = 'http://127.0.0.1:3737';
+import { DEFAULT_ADDRESS } from './gtopen-address.js';
 // A busy solver answers slowly, so this is generous.
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_DETAIL_CHARS = 180;
@@ -26,7 +25,7 @@ export class ReviewServerError extends Error {
 /**
  * @param {{ baseUrl?: string, fetchImpl?: typeof fetch }} [options]
  */
-export function createGtopenClient({ baseUrl = DEFAULT_BASE_URL, fetchImpl } = {}) {
+export function createGtopenClient({ baseUrl = DEFAULT_ADDRESS, fetchImpl } = {}) {
   // Looked up per call, so the page's fetch is used as it is at that moment.
   const send = fetchImpl ?? ((...args) => globalThis.fetch(...args));
 
