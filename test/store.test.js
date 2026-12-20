@@ -174,3 +174,24 @@ test('times each frame against the one before it, and the first reply against th
   assert.equal(Object.hasOwn(exported.frames[0], 'sinceLast'), false);
   assert.equal(Object.hasOwn(exported.connections[0], 'lastFrameAt'), false);
 });
+
+test('the message-kinds view names a message by its naming field or its Socket.IO event, and counts by kind', async () => {
+  const { createMessageCounter, kindOf } = await import('../panel/protocols/message-types.js');
+  assert.equal(kindOf({ name: 'game_started' }), 'game_started');
+  assert.equal(kindOf({ type: 'ticker', name: '' }), 'ticker');
+  assert.equal(kindOf(['message', { id: 1 }]), 'message');
+  for (const unnamed of [{ id: 1 }, { type: 7 }, [1, 2], [], 'text', 42, null]) assert.equal(kindOf(unnamed), null);
+
+  const counter = createMessageCounter();
+  assert.equal(counter.add({ type: 'ticker' }, { direction: 'received', at: 1000, size: 40 }), true);
+  assert.equal(counter.add({ type: 'ticker' }, { direction: 'received', at: 2000, size: 60 }), true);
+  assert.equal(counter.add({ op: 'subscribe' }, { direction: 'sent', at: 1500, size: 10 }), true);
+  assert.equal(counter.add({ id: 1 }, { direction: 'received', at: 3000, size: 5 }), false);
+  assert.equal(counter.add({ type: 'ticker' }, { direction: 'error', at: 3000 }), false);
+  assert.deepEqual(counter.rows(), [
+    { kind: 'ticker', sent: 0, received: 2, bytes: 100, lastAt: 2000 },
+    { kind: 'subscribe', sent: 1, received: 0, bytes: 10, lastAt: 1500 },
+  ]);
+  counter.clear();
+  assert.deepEqual(counter.rows(), []);
+});

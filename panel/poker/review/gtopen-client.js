@@ -25,7 +25,8 @@ export class ReviewServerError extends Error {
 /**
  * @param {{ baseUrl?: string, fetchImpl?: typeof fetch }} [options]
  */
-export function createGtopenClient({ baseUrl = DEFAULT_ADDRESS, fetchImpl } = {}) {
+export function createGtopenClient({ baseUrl: firstBaseUrl = DEFAULT_ADDRESS, fetchImpl } = {}) {
+  let baseUrl = firstBaseUrl;
   // Looked up per call, so the page's fetch is used as it is at that moment.
   const send = fetchImpl ?? ((...args) => globalThis.fetch(...args));
 
@@ -51,7 +52,10 @@ export function createGtopenClient({ baseUrl = DEFAULT_ADDRESS, fetchImpl } = {}
   }
 
   return {
-    baseUrl,
+    /** Points the client at GTOpen on another address, for the calls made from now on. */
+    setBaseUrl(address) {
+      baseUrl = address;
+    },
     /** The game open in GTOpen's Preflop Lab: `{ config, state, iteration, ... }`. */
     game: () => request('GET', '/api/preflop/session').then(readSeatGame),
     /** The decision point reached by a list of action indexes from the start of the hand. */

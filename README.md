@@ -225,6 +225,7 @@ page ── CDP ──> background.js ── port ──> panel/
                 (chrome.debugger)         store.js       connections and frames
                                           frame-list.js  windowed list
                                           detail.js      payload views
+                                          protocols/     the views beside Frames, one per protocol
                                           poker/         hand tracker, stats, chart, hand history, export
                                           poker/review/  post-hand review against a local GTOpen
                                           poker/sessions/ sessions kept between openings of DevTools
@@ -236,8 +237,13 @@ page ── CDP ──> background.js ── port ──> panel/
 - It also auto-attaches to workers and cross-origin iframes, so their sockets appear too.
 - `panel/store.js`, `panel/decode.js`, `panel/import.js` and `panel/poker/tracker.js` are DOM-free and hold
   the logic; the rest of `panel/` renders.
-- The store returns each frame's JSON content and `panel.js` passes it to the poker tracker, which is the
-  place to add another protocol-specific view.
+- The store returns each frame's JSON content and `panel.js` hands it to every protocol view listed in
+  `panel/protocols/index.js`. Poker is one; **Messages** is another, for any JSON protocol: a table of the
+  kinds of message seen, how many were sent and received, their size and when each was last seen. A view's
+  button appears in the toolbar once the view has something to show.
+- To add a view for another protocol, write a module with `id`, `label` and `create(pane)` returning
+  `apply`, `hasContent`, `render` and `clear`, and add it to that list. The shape is described at the top
+  of `panel/protocols/index.js`, and `panel/protocols/message-types.js` is a short example.
 
 ## Develop
 
