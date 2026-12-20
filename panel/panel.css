@@ -940,6 +940,67 @@ th[aria-sort='descending'] .sort::after {
   list-style: none;
 }
 
+.range-chart > summary {
+  cursor: pointer;
+}
+
+.hand-grid {
+  margin: 8px 0;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+}
+
+.grid-cell {
+  position: relative;
+  width: 38px;
+  height: 30px;
+  padding: 0 0 5px;
+  text-align: center;
+  font: 11px/1 var(--font-mono);
+  color: var(--text-muted);
+  background: var(--bg-raised);
+  border: 2px solid transparent;
+  border-radius: 3px;
+}
+
+.grid-cell[data-played] {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.grid-cell[data-played='fold'] {
+  background: var(--mix-fold);
+}
+
+.grid-cell[data-played='call'] {
+  background: var(--mix-call);
+}
+
+.grid-cell[data-played='raise'] {
+  background: var(--mix-raise);
+}
+
+.grid-cell-costly {
+  border-color: var(--error);
+}
+
+/* How the solve plays the hand, as a strip along the bottom of its square. */
+.grid-strip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  height: 5px;
+  background: var(--bg);
+}
+
+.grid-strip .mix-segment {
+  min-width: 0;
+  border-radius: 0;
+}
+
 .trend-table th[scope='row'] {
   font-weight: 400;
   white-space: nowrap;

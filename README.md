@@ -118,6 +118,12 @@ before the flop always, and on the flop, turn and river when you ask for it. The
   the hand history to the hands it happened in, and **Show all hands** to see every hand again. Open a
   saved session to read the leaks of an earlier one.
 
+Under the block, **Your preflop play by starting hand** opens a 13 by 13 chart of starting hands for one
+preflop spot: a seat and the choices it had there, such as the big blind facing an open. A hand you played
+in that spot is coloured by what you did most (blue fold, green call, orange raise), with a strip showing
+how the solve plays it and a red frame when it cost you. Point at a square for the numbers, and pick
+another spot from the list; the one you were in most often comes first.
+
 For every finished hand you were dealt into, it walks the hand down the game that is open in GTOpen's
 Preflop Lab and also shows, under the hand in the hand history:
 

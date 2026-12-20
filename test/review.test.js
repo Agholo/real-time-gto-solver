@@ -170,6 +170,8 @@ test('reviews the player’s preflop decision in a finished hand', async () => {
       street: 'Preflop',
       position: 'SB',
       played: 'Raise 2.5',
+      playedKind: 'raise',
+      spot: 'Fold / Limp 1 / Raise 2.5',
       solverMix: [
         { label: 'Fold', kind: 'fold', share: 0.1 },
         { label: 'Limp 1', kind: 'call', share: 0.89 },
@@ -326,6 +328,8 @@ test('with the flop included, a hand that saw one waits for GTOpen and then gets
         street: 'Flop',
         position: 'SB',
         played: 'Bet 1.65',
+        playedKind: 'bet',
+        spot: 'Check / Bet 1.65',
         solverMix: [
           { label: 'Check', kind: 'check', share: 0.98 },
           { label: 'Bet 1.65', kind: 'bet', share: 0.02 },
@@ -681,4 +685,26 @@ test('the trend puts sessions oldest first and says whether a leak is getting be
     { key: 'BB|pre:fold:call', position: 'BB', text: 'folding before the flop where the solve calls', before: 75, now: 5, direction: 'better' },
   ]);
   assert.deepEqual(leakTrend(sessions.slice(2)), []);
+});
+
+test('the preflop chart counts what was played with each starting hand in a spot', async () => {
+  const { chartFor, HAND_GRID, preflopSpots } = await import('../panel/poker/review/range-chart.js');
+  assert.deepEqual([HAND_GRID[0][0], HAND_GRID[0][1], HAND_GRID[1][0], HAND_GRID[12][12]], ['AA', 'AKs', 'AKo', '22']);
+  assert.equal(new Set(HAND_GRID.flat()).size, 169);
+
+  const tracker = createPokerTracker();
+  playHand(tracker);
+  playHand(tracker);
+  const reviewer = createHandReviewer(fakeClient());
+  assert.deepEqual(preflopSpots(tracker.getHands(), reviewer.get), []);
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero);
+
+  const spots = preflopSpots(tracker.getHands(), reviewer.get);
+  assert.deepEqual(spots, [{ key: 'SB|Fold / Limp 1 / Raise 2.5', position: 'SB', choices: 'Fold / Limp 1 / Raise 2.5', times: 2 }]);
+  const cells = chartFor(tracker.getHands(), reviewer.get, spots[0].key);
+  assert.deepEqual([...cells.keys()], ['AKo']);
+  const cell = cells.get('AKo');
+  assert.deepEqual([cell.times, cell.played, cell.mostPlayed, cell.mistakes, Math.round(cell.cost * 100) / 100], [2, { fold: 0, call: 0, raise: 2 }, 'raise', 2, 0.2]);
+  assert.equal(cell.solverMix.length, 3);
+  assert.equal(chartFor(tracker.getHands(), reviewer.get, 'BB|nothing').size, 0);
 });

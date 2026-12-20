@@ -3,14 +3,11 @@
 
 import { el } from '../../dom.js';
 import { renderCard } from '../card-view.js';
-import { decisionsOf } from './decision.js';
+import { actionGroup, decisionsOf } from './decision.js';
 import { summariseReviews } from './review.js';
 
 const NO_REVIEWS_TEXT =
   'No hands reviewed yet. With GTOpen running and a solved game open in its Preflop Lab, tick “Review each hand when it ends” or press Review with GTOpen. Only hands that are over are checked.';
-// Colour group of an action in the strategy bar; anything else is a raise.
-const MIX_GROUP = { fold: 'fold', call: 'call', check: 'call' };
-const mixGroupOf = (kind) => MIX_GROUP[kind] ?? 'raise';
 const VERDICT_TEXT = { fine: 'No cost counted', none: 'Not reviewed' };
 
 const formatBb = (amount) => `${amount.toFixed(2)} bb`;
@@ -102,14 +99,14 @@ function renderLatestDecision(decision, handClass) {
 // How the solve plays these cards, as one bar split by action with a legend that repeats every share.
 function renderMix(decision, handClass) {
   const segments = decision.solverMix.map(({ label, kind, share }) => {
-    const segment = el('span', { class: 'mix-segment', 'data-kind': mixGroupOf(kind), title: `${label} ${formatShare(share)}` });
+    const segment = el('span', { class: 'mix-segment', 'data-kind': actionGroup(kind), title: `${label} ${formatShare(share)}` });
     segment.style.flexGrow = String(share);
     return segment;
   });
   const legend = decision.solverMix.map(({ label, kind, share }) => {
     const isPlayed = label === decision.played;
     return el('li', { class: isPlayed ? 'mix-item mix-played' : 'mix-item' }, [
-      el('span', { class: 'mix-swatch', 'data-kind': mixGroupOf(kind) }),
+      el('span', { class: 'mix-swatch', 'data-kind': actionGroup(kind) }),
       `${label} ${formatShare(share)}${isPlayed ? ' · your play' : ''}`,
     ]);
   });

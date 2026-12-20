@@ -9,6 +9,8 @@ import { formatChips, formatSignedChips } from './format.js';
 import { toHandHistory } from './hand-history.js';
 import { createPlayersTable } from './players-table.js';
 import { findLeaks } from './review/leaks.js';
+import { renderRangeChart } from './review/range-chart-view.js';
+import { chartFor, preflopSpots } from './review/range-chart.js';
 import { createReviewControls } from './review/review-controls.js';
 import { renderHandReview, renderReviewPanel } from './review/review-view.js';
 import { computePlayerStats } from './stats.js';
@@ -31,6 +33,18 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
   let exportNote = '';
   // The leak whose hands the hand history is narrowed to, or null for every hand.
   let pickedLeakKey = null;
+  // The preflop spot the chart of starting hands is drawn for; the one met most often until one is picked.
+  let pickedSpotKey = null;
+  // The chart folds away; a redraw must leave it as the player left it.
+  let isRangeChartOpen = false;
+
+  function keepOpen(details) {
+    details.open = isRangeChartOpen;
+    details.addEventListener('toggle', () => {
+      isRangeChartOpen = details.open;
+    });
+    return details;
+  }
   const reviewControls = createReviewControls({
     tracker,
     reviewer,
@@ -69,6 +83,8 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     const playerStats = computePlayerStats(hands);
     const leaks = findLeaks(hands, reviewer.get);
     const pickedLeak = leaks.find((leak) => leak.key === pickedLeakKey) ?? null;
+    const spots = preflopSpots(hands, reviewer.get);
+    const spotKey = spots.some((spot) => spot.key === pickedSpotKey) ? pickedSpotKey : (spots[0]?.key ?? null);
     container.replaceChildren(
       renderTiles(summary),
       renderReviewPanel({
@@ -83,6 +99,16 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
           render();
         },
       }),
+      ...renderRangeChart({
+        spots,
+        pickedSpotKey: spotKey,
+        cells: spotKey ? chartFor(hands, reviewer.get, spotKey) : new Map(),
+        onPickSpot: (key) => {
+          pickedSpotKey = key;
+          isRangeChartOpen = true;
+          render();
+        },
+      }).map(keepOpen),
       ...renderChartSection(summary.series),
       ...(playerStats.length > 0 ? [playersTable.render(playerStats)] : []),
       renderHandList(pickedLeak?.hands ?? hands, pickedLeak),
