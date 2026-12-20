@@ -23,6 +23,7 @@ import { describeFit, tableProfile } from './review/table-fit.js';
 import { createReviewControls } from './review/review-controls.js';
 import { describeDecision, renderHandReview, renderReviewPanel } from './review/review-view.js';
 import { computePlayerStats } from './stats.js';
+import { userKeyOf } from './tracker.js';
 
 const MAX_HANDS_SHOWN = 200;
 const STATUS_LABEL = { watching: 'Watching', playing: 'In progress', unknown: 'Result unknown' };
@@ -102,7 +103,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
       return;
     }
     if (activeTab === 'players') {
-      container.replaceChildren(renderTabs(), ...renderPlayersTab(hands));
+      container.replaceChildren(renderTabs(), ...renderNameHint(hands), ...renderPlayersTab(hands));
       return;
     }
     const summary = tracker.getSummary();
@@ -114,6 +115,7 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
     const spotKey = spots.some((spot) => spot.key === pickedSpotKey) ? pickedSpotKey : (spots[0]?.key ?? null);
     container.replaceChildren(
       renderTabs(),
+      ...renderNameHint(hands),
       renderTiles(summary),
       renderReviewPanel({
         hands,
@@ -176,6 +178,20 @@ export function createPokerView(container, tracker, reviewer, { onReviewChange =
       return button;
     });
     return [el('div', { class: 'tabs scope-switch', role: 'group', 'aria-label': 'Hands counted' }, buttons)];
+  }
+
+  // The table names its players when they sit down. Anybody seated before recording began stays a number
+  // until the game sends that again, which a reload of the page makes it do.
+  function renderNameHint(hands) {
+    const unnamed = new Set();
+    for (const hand of hands) {
+      for (const playerId of hand.playerIds) {
+        if (!tracker.isHero(playerId) && tracker.playerName(playerId) === null) unnamed.add(userKeyOf(playerId));
+      }
+    }
+    if (unnamed.size === 0) return [];
+    const who = unnamed.size === 1 ? 'One player has' : `${unnamed.size} players have`;
+    return [el('p', { class: 'note', text: `${who} no name yet, only a number: they sat down before recording began. Press Reload page in the toolbar and the table names everyone again; the hands recorded so far keep their numbers and get the names too.` })];
   }
 
   function renderTabs() {

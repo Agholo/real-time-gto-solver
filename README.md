@@ -70,6 +70,12 @@ Two things are inferred rather than confirmed, both in `panel/poker/cards.js`:
 
 A hand that was already running when recording started is skipped.
 
+A player shows as "Player 1010", a number, when the table never named them to the recording. The game
+names the players in the message it sends when you sit down and when somebody else does, so anybody seated
+before recording began has no name until they come back, or write in the chat. The Poker view says how many
+players are still unnamed. **Reload page** makes the game send the seating again and names everyone, and
+the hands recorded before get the names too.
+
 ### Players
 
 The Poker view has two tabs, **Table** and **Players**. Players shows one card per player, the one seen in
