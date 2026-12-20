@@ -253,6 +253,18 @@ export function createPokerTracker() {
       hands = [];
       current = null;
     },
+    /** The finished hands and who played them, as plain data to keep for later. */
+    snapshot: () => ({ hands: hands.filter((hand) => hand.finished), players: [...players], heroPrefix }),
+    /** Takes the place of whatever the tracker holds with what `snapshot` returned earlier. */
+    restore(saved) {
+      hands = saved.hands;
+      current = null;
+      players.clear();
+      saved.players.forEach(([playerId, name]) => players.set(playerId, name));
+      tableStacks.clear();
+      heroPrefix = saved.heroPrefix;
+      identityVersion += 1;
+    },
     getHands: () => hands,
     getSummary,
     resultOf,

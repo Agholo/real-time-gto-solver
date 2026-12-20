@@ -21,8 +21,9 @@ const EMPTY_TEXT = 'No hands yet. A hand appears here once its first deal is cap
  * @param {HTMLElement} container
  * @param {ReturnType<import('./tracker.js').createPokerTracker>} tracker
  * @param {ReturnType<import('./review/review.js').createHandReviewer>} reviewer
+ * @param {{ onReviewChange?: () => void }} [options] `onReviewChange`: a hand's review was added or changed
  */
-export function createPokerView(container, tracker, reviewer) {
+export function createPokerView(container, tracker, reviewer, { onReviewChange = () => {} } = {}) {
   // Finished hands never change, so their rows are built once.
   let rowCache = new WeakMap();
   let cachedIdentity = tracker.getIdentityVersion();
@@ -31,7 +32,10 @@ export function createPokerView(container, tracker, reviewer) {
     tracker,
     reviewer,
     onChange: (hand) => {
-      if (hand) rowCache.delete(hand);
+      if (hand) {
+        rowCache.delete(hand);
+        onReviewChange();
+      }
       render();
     },
   });

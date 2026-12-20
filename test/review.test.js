@@ -598,3 +598,36 @@ test('the client calls the address it is given', async () => {
   await createGtopenClient({ baseUrl: 'http://192.168.1.20:3737', fetchImpl }).game();
   assert.deepEqual(urls, ['http://192.168.1.20:3737/api/preflop/session']);
 });
+
+test('a session is kept as plain data and comes back with its hands, players and reviews', async () => {
+  const { buildSession, describeSession, restoreSession } = await import('../panel/poker/sessions/session.js');
+  const tracker = createPokerTracker();
+  const reviewer = createHandReviewer(fakeClient());
+  assert.equal(buildSession(tracker, reviewer), null);
+
+  playHand(tracker);
+  playFlopHand(tracker);
+  playHand(tracker, { finish: false });
+  await reviewer.reviewAll(tracker.getHands(), tracker.isHero, undefined, { includeFlop: true });
+
+  const session = buildSession(tracker, reviewer, 5000);
+  // What is stored has to survive being copied as plain data.
+  const stored = structuredClone(session);
+  assert.equal(stored.id, '1000-M-1');
+  assert.deepEqual(stored.summary, { hands: 2, handsPlayed: 2, net: 3500, bigBlind: 1000, reviewed: 2, cost: stored.summary.cost });
+  // The hand still being played is left out, and a flop that was waiting is no longer waiting.
+  assert.equal(stored.table.hands.length, 2);
+  assert.deepEqual(stored.reviews[1].postflop, { status: 'skipped', reason: 'its flop was not solved in that session' });
+  assert.match(describeSession(stored), / · 2 hands · \+3,500$/);
+
+  const laterTracker = createPokerTracker();
+  const laterReviewer = createHandReviewer(fakeClient());
+  restoreSession(stored, laterTracker, laterReviewer);
+  const [first, second] = laterTracker.getHands();
+  assert.equal(laterTracker.isHero(HERO), true);
+  assert.deepEqual(laterTracker.resultOf(first), { status: 'won', net: 1000 });
+  assert.equal(laterReviewer.get(first).handClass, 'AKo');
+  assert.equal(laterReviewer.get(second).postflop.status, 'skipped');
+  // Saving the same hands again gives the same id, so it replaces the earlier copy.
+  assert.equal(buildSession(laterTracker, laterReviewer).id, stored.id);
+});

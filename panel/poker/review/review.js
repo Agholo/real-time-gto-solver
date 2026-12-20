@@ -98,6 +98,14 @@ export function createHandReviewer(client) {
     clear() {
       reviews = new WeakMap();
     },
+    /** The reviews of these hands in their order, as plain data to keep for later; null where there is none. */
+    snapshot: (hands) => hands.map((hand) => asKept(reviews.get(hand))),
+    /** Gives these hands the reviews that `snapshot` returned for them earlier. */
+    restore(hands, kept) {
+      hands.forEach((hand, index) => {
+        if (kept[index]) reviews.set(hand, kept[index]);
+      });
+    },
     /**
      * Reviews every finished hand the player was dealt into that has no review yet.
      * @param {object[]} hands hands from the poker tracker
@@ -241,6 +249,13 @@ async function checkHand(parsed, config, io, game) {
 function atStackInPlay(parsed) {
   const stack = effectiveStack(parsed);
   return { ...parsed, seats: parsed.seats.map((seat, index) => (index === parsed.hero ? { ...seat, stack } : seat)) };
+}
+
+// A review as it is kept: a flop still waiting for its solve will not be solved once the session is put away.
+function asKept(review) {
+  if (!review) return null;
+  const isWaiting = review.postflop?.status === 'queued' || review.postflop?.status === 'held';
+  return isWaiting ? { ...review, postflop: { status: 'skipped', reason: 'its flop was not solved in that session' } } : review;
 }
 
 // The cost of a review is that of every decision checked so far, on any street.

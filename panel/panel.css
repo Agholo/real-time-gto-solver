@@ -472,8 +472,28 @@ select {
   padding: 12px;
 }
 
-.poker > * {
+.sessions,
+.poker-table > * {
   max-width: 880px;
+}
+
+.sessions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.sessions:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.sessions select {
+  max-width: 100%;
+}
+
+.sessions .note {
+  margin: 0;
 }
 
 .poker-empty {

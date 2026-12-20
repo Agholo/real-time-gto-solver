@@ -62,6 +62,21 @@ Two things are inferred rather than confirmed, both in `panel/poker/cards.js`:
 
 A hand that was already running when recording started is skipped.
 
+### Saved sessions
+
+The Poker view keeps what you played. A second after a hand ends, the session so far is saved in the
+browser's storage for this extension: its finished hands, the players, and what the review said. It stays on
+this computer.
+
+- Once a session is saved, a **Session** list appears on top of the Poker view. **Live table** is the table
+  being recorded; pick a date to open an earlier session. The live table goes on recording meanwhile.
+- A saved session opens in full, with its chart, player table and hand history. It can still be reviewed:
+  **Review with GTOpen** there checks the hands that had no review, and the result is saved with it.
+- A session runs from the first hand recorded until **Clear**, a page reload, or DevTools closing. The same
+  hands are never saved twice: importing a capture again replaces the session it made before.
+- **Delete session** removes the one that is open, on a second click.
+- A flop that was still waiting for its solve when the session was put away is marked as not solved.
+
 ### Reviewing hands in a solver
 
 **Export for review**, above the hand history, saves your finished hands as PokerStars-style hand history
@@ -181,6 +196,7 @@ page ── CDP ──> background.js ── port ──> panel/
                                           detail.js      payload views
                                           poker/         hand tracker, stats, chart, hand history, export
                                           poker/review/  post-hand review against a local GTOpen
+                                          poker/sessions/ sessions kept between openings of DevTools
                                           vendor/gtopen/ GTOpen's hand-check modules, unchanged
 ```
 

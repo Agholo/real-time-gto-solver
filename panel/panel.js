@@ -7,9 +7,8 @@ import { createFrameList } from './frame-list.js';
 import { exportToEvents } from './import.js';
 import { readAddress } from './poker/review/gtopen-address.js';
 import { createGtopenClient } from './poker/review/gtopen-client.js';
-import { createHandReviewer } from './poker/review/review.js';
-import { createPokerTracker } from './poker/tracker.js';
-import { createPokerView } from './poker/view.js';
+import { createPokerPane } from './poker/poker-pane.js';
+import { createSessionStore } from './poker/sessions/session-store.js';
 import { createFrameFilter, createStore } from './store.js';
 import { createTransport } from './transport.js';
 
@@ -38,9 +37,6 @@ const viewButtons = { frames: byId('view-frames'), poker: byId('view-poker') };
 const viewPanes = { frames: byId('frames-view'), poker: byId('poker-view') };
 
 const store = createStore();
-const pokerTracker = createPokerTracker();
-const gtopenClient = createGtopenClient({ baseUrl: await readAddress() });
-const pokerView = createPokerView(viewPanes.poker, pokerTracker, createHandReviewer(gtopenClient));
 const transport = await createTransport();
 const filters = { connectionKey: null, direction: 'all', text: '' };
 
@@ -51,6 +47,15 @@ let sidebarQueued = false;
 let pokerQueued = false;
 let activeView = 'frames';
 let importNote = '';
+
+// Created after the state above: its callback can fire as soon as the saved sessions are read.
+const pokerPane = createPokerPane({
+  bar: byId('poker-sessions'),
+  content: byId('poker-content'),
+  client: createGtopenClient({ baseUrl: await readAddress() }),
+  sessionStore: createSessionStore(),
+  onAvailable: queuePoker,
+});
 
 const frameList = createFrameList({
   scroller: byId('frames-scroller'),
@@ -89,14 +94,14 @@ function queueSidebar() {
   });
 }
 
-// The Poker view is offered once the traffic turns out to be a poker table.
+// The Poker view is offered once the traffic turns out to be a poker table, or a session was saved earlier.
 function queuePoker() {
   if (pokerQueued) return;
   pokerQueued = true;
   requestAnimationFrame(() => {
     pokerQueued = false;
-    if (pokerTracker.getHands().length > 0) byId('view-switch').hidden = false;
-    if (activeView === 'poker') pokerView.render();
+    if (pokerPane.hasContent()) byId('view-switch').hidden = false;
+    if (activeView === 'poker') pokerPane.render();
   });
 }
 
@@ -106,16 +111,12 @@ function setView(view) {
     pane.hidden = name !== view;
     viewButtons[name].setAttribute('aria-pressed', String(name === view));
   }
-  if (view === 'poker') pokerView.render();
+  if (view === 'poker') pokerPane.render();
 }
 
 function handleEvent(event) {
   const { frame, message, trimmed } = store.applyEvent(event);
-  if (message && pokerTracker.apply(message, frame)) {
-    // Not part of the queued redraw, which only runs while the Poker view is showing.
-    pokerView.handsChanged();
-    queuePoker();
-  }
+  if (message && pokerPane.apply(message, frame)) queuePoker();
   if (trimmed) {
     applyFilters();
     return;
@@ -133,7 +134,7 @@ function setRecording(nextIsRecording, status) {
 
 function clearLog() {
   store.clear();
-  pokerTracker.clear();
+  pokerPane.clear();
   filters.connectionKey = null;
   importNote = '';
   frameList.clearSelection();
